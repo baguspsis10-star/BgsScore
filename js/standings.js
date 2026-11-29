@@ -261,7 +261,31 @@ async function renderLeagueStandingsTable(targetLeague, container, highlightTeam
         }))
       }];
     } else if (isLiga2) {
-      groups = await fetchLiga2Standings();
+      const liga2Groups = await fetchLiga2StandingsGrouped();
+
+      groups = liga2Groups.map(grp => ({
+        name: grp.group || 'Pegadaian Championship',
+        entries: (grp.standings || []).map(row => ({
+          position: row.position,
+          team: {
+            id: `liga2-${normalizeLiga2TeamName(row.team).replace(/\s+/g, '-')}`,
+            displayName: row.team,
+            shortDisplayName: row.team,
+            logo: getLiga2TeamLogo(row.team, row.teamLogo)
+          },
+          stats: [
+            { name: 'gamesPlayed', value: row.played },
+            { name: 'wins', value: row.won },
+            { name: 'ties', value: row.drawn },
+            { name: 'losses', value: row.lost },
+            { name: 'goalsFor', value: row.goalsFor },
+            { name: 'goalsAgainst', value: row.goalsAgainst },
+            { name: 'goalDifference', value: row.goalDifference },
+            { name: 'points', value: row.points }
+          ],
+          form: row.form
+        }))
+      }));
     } else {
       const res = await fetch(`https://site.api.espn.com/apis/v2/sports/soccer/${targetLeague.id}/standings`);
       if (!res.ok) throw new Error(`Standings HTTP ${res.status}`);
@@ -478,7 +502,7 @@ async function renderLeagueBracket(targetLeague, container) {
   `;
 
   try {
-    const pureLeagueIds = ['eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'ned.1', 'por.1', 'idn.1', 'ksa.1'];
+    const pureLeagueIds = ['eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'ned.1', 'por.1', 'idn.1', 'idn.2', 'ksa.1'];
     if (pureLeagueIds.includes(targetLeague.id)) {
       container.innerHTML = `
         <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-6 text-center space-y-2">
@@ -492,7 +516,7 @@ async function renderLeagueBracket(targetLeague, container) {
       return;
     }
 
-    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${targetLeague.id}/scoreboard?limit=100`);
+    const res = await fetch(`https://site.api.espn.com/apis/v2/sports/soccer/${targetLeague.id}/scoreboard?limit=100`);
     const data = await res.json();
     const events = data.events || [];
 
@@ -775,7 +799,7 @@ async function renderLeagueMatchesList(targetLeague, container) {
       events = await fetchLiga2EventsForDate();
     } else {
       const res = await fetch(
-        `https://site.api.espn.com/apis/site/v2/sports/soccer/${targetLeague.id}/scoreboard`
+        `https://site.api.espn.com/apis/v2/sports/soccer/${targetLeague.id}/scoreboard`
       );
 
       if (!res.ok) {
