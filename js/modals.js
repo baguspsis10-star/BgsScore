@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + FLOATING & EXTERNAL PiP MATCH WIDGET)
+// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + FLOATING & COMPACT EXTERNAL PiP MATCH WIDGET)
 
 let globalModalZIndex = 50;
 
@@ -297,7 +297,7 @@ function processFavoriteLiveNotification(evt) {
 }
 
 // ==========================================
-// WIDGET PERTANDINGAN MENGAMBANG (IN-APP PILL + EXTERNAL PiP KELUAR WEB)
+// WIDGET PERTANDINGAN MENGAMBANG (IN-APP PILL + COMPACT EXTERNAL PiP KELUAR WEB)
 // ==========================================
 const PINNED_FLOAT_MATCH_KEY = 'bgs_pinned_float_match_v1';
 let pinnedFloatMatch = JSON.parse(localStorage.getItem(PINNED_FLOAT_MATCH_KEY) || 'null');
@@ -309,8 +309,9 @@ let pipLogoCache = {};
 function initPiPElements() {
   if (!pipCanvas) {
     pipCanvas = document.createElement('canvas');
-    pipCanvas.width = 400;
-    pipCanvas.height = 150;
+    // Rasio 2.39:1 (batas terpendek/tertipis yang diizinkan PiP Android agar kompak & tidak gepeng)
+    pipCanvas.width = 478;
+    pipCanvas.height = 200;
   }
 
   if (!pipVideo) {
@@ -347,74 +348,87 @@ async function drawFloatingScoreToCanvas() {
   initPiPElements();
 
   const ctx = pipCanvas.getContext('2d');
-  const w = pipCanvas.width;
-  const h = pipCanvas.height;
+  const w = pipCanvas.width;   // 478
+  const h = pipCanvas.height;  // 200
 
-  // Background Obsidian Matte
-  ctx.fillStyle = '#0f131c';
+  // 1. Background Obsidian Matte
+  ctx.fillStyle = '#0b0e14';
   ctx.fillRect(0, 0, w, h);
 
-  // Border luar
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(2, 2, w - 4, h - 4);
+  // Kapsul dalam
+  ctx.fillStyle = '#131822';
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(10, 10, w - 20, h - 20, 28);
+  } else {
+    ctx.rect(10, 10, w - 20, h - 20);
+  }
+  ctx.fill();
 
-  // Nama Liga
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText((pinnedFloatMatch.leagueName || 'LIVE SCORE').toUpperCase(), w / 2, 24);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  // Logo & Nama Tim
+  // 2. Logo & Singkatan Tim (Kiri & Kanan)
   const [homeImg, awayImg] = await Promise.all([
     loadPiPLogoImage(pinnedFloatMatch.homeLogo),
     loadPiPLogoImage(pinnedFloatMatch.awayLogo)
   ]);
 
-  const drawTeam = (img, name, centerX) => {
+  const drawCompactTeam = (img, name, centerX) => {
+    const logoSize = 54;
+    const logoY = 44;
+
     if (img) {
-      ctx.drawImage(img, centerX - 24, 38, 48, 48);
+      const ratio = Math.min(logoSize / (img.width || logoSize), logoSize / (img.height || logoSize));
+      const drawW = (img.width || logoSize) * ratio;
+      const drawH = (img.height || logoSize) * ratio;
+      ctx.drawImage(img, centerX - drawW / 2, logoY + (logoSize - drawH) / 2, drawW, drawH);
     } else {
       ctx.fillStyle = '#1e293b';
       ctx.beginPath();
-      ctx.arc(centerX, 62, 24, 0, Math.PI * 2);
+      ctx.arc(centerX, logoY + logoSize / 2, 26, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 16px sans-serif';
-      ctx.fillText((name || 'T').substring(0, 3).toUpperCase(), centerX, 68);
     }
 
-    ctx.fillStyle = '#f1f5f9';
-    ctx.font = 'bold 14px sans-serif';
-    ctx.fillText((name || '').substring(0, 12), centerX, 112);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '800 17px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText((name || '').substring(0, 10), centerX, 134);
   };
 
-  drawTeam(homeImg, pinnedFloatMatch.homeName, 75);
-  drawTeam(awayImg, pinnedFloatMatch.awayName, w - 75);
+  drawCompactTeam(homeImg, pinnedFloatMatch.homeName, 84);
+  drawCompactTeam(awayImg, pinnedFloatMatch.awayName, w - 84);
 
-  // Skor Tengah
+  // 3. Skor Besar di Tengah
   const scoreText = pinnedFloatMatch.state === 'pre'
     ? 'VS'
     : `${pinnedFloatMatch.homeScore} - ${pinnedFloatMatch.awayScore}`;
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 32px sans-serif';
-  ctx.fillText(scoreText, w / 2, 74);
+  ctx.font = '900 48px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(scoreText, w / 2, 92);
 
-  // Pill Menit / Status
+  // 4. Pill Menit di Bawah Skor
   const isLive = pinnedFloatMatch.state === 'in';
-  ctx.fillStyle = isLive ? 'rgba(244, 63, 94, 0.25)' : 'rgba(255, 255, 255, 0.1)';
+  const pillW = 96;
+  const pillH = 30;
+  const pillX = w / 2 - pillW / 2;
+  const pillY = 114;
+
+  ctx.fillStyle = isLive ? 'rgba(244, 63, 94, 0.25)' : 'rgba(255, 255, 255, 0.08)';
   ctx.beginPath();
   if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(w / 2 - 44, 92, 88, 24, 12);
+    ctx.roundRect(pillX, pillY, pillW, pillH, 15);
   } else {
-    ctx.rect(w / 2 - 44, 92, 88, 24);
+    ctx.rect(pillX, pillY, pillW, pillH);
   }
   ctx.fill();
 
   ctx.fillStyle = isLive ? '#fb7185' : '#cbd5e1';
-  ctx.font = 'bold 12px sans-serif';
-  ctx.fillText(pinnedFloatMatch.minuteLabel || 'LIVE', w / 2, 108);
+  ctx.font = '800 15px sans-serif';
+  ctx.fillText(pinnedFloatMatch.minuteLabel || 'LIVE', w / 2, pillY + 21);
 }
 
 async function startExternalFloatingPiP() {
