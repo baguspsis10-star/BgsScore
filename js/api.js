@@ -1,5 +1,5 @@
 // ==========================================
-// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA ANTI-BLOCK & ANTI-LOGO PHOTO LOADER + AUTO-SETTLE)
+// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA PHOTO LOADER + AUTO-SETTLE + FLOATING SYNC)
 // ==========================================
 
 // URL Backend Replit BRI Liga 1 (Fallback / Legacy Reference)
@@ -644,6 +644,30 @@ function showPlayerCircleFallback(img, pName) {
   img.src = avatarUrl;
 }
 
+// Helper Sinkronisasi Semua Modul Fitur Baru (Prediksi, Floating Toast Favorit, Floating Widget)
+function syncEventDependentModules(eventsList) {
+  if (!Array.isArray(eventsList) || eventsList.length === 0) return;
+
+  // 1. Auto-settle tiket tebakan & parlay saat FT (predictions.js)
+  if (typeof settleAllPredictionsFromEvents === 'function') {
+    settleAllPredictionsFromEvents(eventsList);
+  }
+
+  // 2. Perbarui skor & menit pada widget laga mengambang (modals_3.js)
+  if (typeof syncFloatingMatchWidgetFromEvents === 'function') {
+    syncFloatingMatchWidgetFromEvents(eventsList);
+  }
+
+  // 3. Pemantau event laga/tim favorit untuk toast mengambang & suara (modals_3.js)
+  eventsList.forEach(evt => {
+    if (typeof processFavoriteLiveNotification === 'function') {
+      processFavoriteLiveNotification(evt);
+    } else if (typeof monitorLiveFavoriteEvents === 'function') {
+      monitorLiveFavoriteEvents(evt);
+    }
+  });
+}
+
 // 3. Fetch Detail / Summary Pertandingan (ESPN API + Liga 1/2)
 async function fetchMatchSummary(leagueId, eventId) {
   if (!leagueId || !eventId) {
@@ -739,11 +763,7 @@ async function fetchAllMatches() {
     );
     cachedEvents = allEvents;
 
-    if (typeof settleAllPredictionsFromEvents === 'function') {
-      settleAllPredictionsFromEvents(allEvents);
-    }
-
-    allEvents.forEach(evt => monitorLiveFavoriteEvents(evt));
+    syncEventDependentModules(allEvents);
     renderMatchesCards('matches-container', allEvents, selectedLeague === 'all');
   } catch (err) {
     console.error("Gagal mengambil data pertandingan:", err);
@@ -778,10 +798,7 @@ async function fetchLiveMatchesStructured() {
     );
     
     cachedEvents = allEvents;
-    if (typeof settleAllPredictionsFromEvents === 'function') {
-      settleAllPredictionsFromEvents(allEvents);
-    }
-    allEvents.forEach(evt => monitorLiveFavoriteEvents(evt));
+    syncEventDependentModules(allEvents);
 
     const now = new Date();
     const past24h = new Date(now.getTime() - (24 * 60 * 60 * 1000));
@@ -898,10 +915,7 @@ async function fetchFavoritedMatchesStructured() {
       });
 
     cachedEvents = favEvents;
-    if (typeof settleAllPredictionsFromEvents === 'function') {
-      settleAllPredictionsFromEvents(favEvents);
-    }
-    favEvents.forEach(evt => monitorLiveFavoriteEvents(evt));
+    syncEventDependentModules(favEvents);
 
     const finishedEvents = sortEventsByFavoriteAndDate(favEvents.filter(e => e.status?.type?.state === 'post'));
     const liveEvents = sortEventsByFavoriteAndDate(favEvents.filter(e => e.status?.type?.state === 'in'));

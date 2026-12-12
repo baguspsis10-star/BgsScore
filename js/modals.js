@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME)
+// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST & FLOATING MATCH WIDGET)
 
 let globalModalZIndex = 50;
 
@@ -30,6 +30,462 @@ function getAudioContext() {
   return globalAudioCtx;
 }
 
+// ==========================================
+// FLOATING ANIMATED EVENT TOAST (NOTIFIKASI MENGAMBANG)
+// ==========================================
+const FLOATING_TOAST_META = {
+  goal: {
+    title: 'GOOOAAAL!',
+    icon: 'fa-solid fa-futbol fa-bounce',
+    accent: 'border-emerald-400/50 bg-gradient-to-r from-emerald-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+  },
+  kickoff1: {
+    title: 'KICK OFF BABAK 1',
+    icon: 'fa-solid fa-whistle fa-beat-fade',
+    accent: 'border-sky-400/50 bg-gradient-to-r from-sky-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-sky-500/20 text-sky-300 border-sky-400/40'
+  },
+  kickoff2: {
+    title: 'KICK OFF BABAK 2',
+    icon: 'fa-solid fa-play fa-beat-fade',
+    accent: 'border-sky-400/50 bg-gradient-to-r from-sky-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-sky-500/20 text-sky-300 border-sky-400/40'
+  },
+  halftime: {
+    title: 'HALF TIME (HT)',
+    icon: 'fa-solid fa-pause fa-fade',
+    accent: 'border-amber-400/50 bg-gradient-to-r from-amber-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+  },
+  fulltime: {
+    title: 'FULL TIME (FT)',
+    icon: 'fa-solid fa-flag-checkered fa-bounce',
+    accent: 'border-emerald-400/50 bg-gradient-to-r from-emerald-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+  },
+  yellow: {
+    title: 'KARTU KUNING',
+    icon: 'fa-solid fa-square fa-shake text-amber-400',
+    accent: 'border-amber-400/50 bg-gradient-to-r from-amber-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+  },
+  red: {
+    title: 'KARTU MERAH!',
+    icon: 'fa-solid fa-square fa-shake text-rose-500',
+    accent: 'border-rose-500/60 bg-gradient-to-r from-rose-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-rose-500/20 text-rose-300 border-rose-400/40'
+  },
+  corner: {
+    title: 'TENDANGAN SUDUT (CORNER)',
+    icon: 'fa-solid fa-flag fa-beat',
+    accent: 'border-indigo-400/50 bg-gradient-to-r from-indigo-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40'
+  },
+  lineup: {
+    title: 'LINEUP RESMI RILIS',
+    icon: 'fa-solid fa-users-line fa-fade',
+    accent: 'border-teal-400/50 bg-gradient-to-r from-teal-950/95 via-[#131822]/95 to-[#131822]/95',
+    badgeBg: 'bg-teal-500/20 text-teal-300 border-teal-400/40'
+  },
+  warning: {
+    title: 'INFO',
+    icon: 'fa-solid fa-circle-info',
+    accent: 'border-amber-400/50 bg-[#131822]/95',
+    badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+  }
+};
+
+function ensureFloatingToastContainer() {
+  let container = document.getElementById('bgs-floating-toast-stack');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'bgs-floating-toast-stack';
+    container.className = 'fixed top-3 left-1/2 -translate-x-1/2 z-[120] w-[92%] max-w-sm space-y-2 pointer-events-none';
+    document.body.appendChild(container);
+  }
+  return container;
+}
+
+function showFloatingMatchToast(type, subtitle, detailText = '', onClickPayload = null) {
+  if (typeof soundSettings !== 'undefined') {
+    if (!soundSettings.master && type !== 'warning') return;
+    if (soundSettings.floatingToast === false && type !== 'warning') return;
+    if (type !== 'warning' && soundSettings[type] === false) return;
+  }
+
+  const meta = FLOATING_TOAST_META[type] || FLOATING_TOAST_META.goal;
+  const container = ensureFloatingToastContainer();
+
+  const toast = document.createElement('div');
+  toast.className = `pointer-events-auto rounded-2xl border ${meta.accent} backdrop-blur-md p-3 shadow-2xl flex items-center gap-3 transition-all duration-300 transform -translate-y-6 opacity-0 cursor-pointer`;
+
+  toast.innerHTML = `
+    <div class="w-10 h-10 rounded-xl border ${meta.badgeBg} flex items-center justify-center shrink-0 text-base">
+      <i class="${meta.icon}"></i>
+    </div>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center justify-between gap-1">
+        <span class="text-[10px] font-black tracking-wider uppercase text-white">${meta.title}</span>
+        <span class="text-[9px] text-slate-400 font-bold">FAVORIT</span>
+      </div>
+      <div class="text-xs font-extrabold text-slate-100 truncate mt-0.5">${subtitle}</div>
+      ${detailText ? `<div class="text-[10px] text-slate-300 truncate mt-0.5">${detailText}</div>` : ''}
+    </div>
+    <button class="text-slate-400 hover:text-white p-1 shrink-0" aria-label="Tutup">
+      <i class="fa-solid fa-xmark text-xs"></i>
+    </button>
+  `;
+
+  toast.onclick = (e) => {
+    if (e.target.closest('button')) {
+      toast.remove();
+      return;
+    }
+    if (onClickPayload && onClickPayload.eventId) {
+      openMatchDetail(onClickPayload.leagueId, onClickPayload.eventId, onClickPayload.leagueName);
+    }
+    toast.remove();
+  };
+
+  container.appendChild(toast);
+
+  requestAnimationFrame(() => {
+    toast.classList.remove('-translate-y-6', 'opacity-0');
+    toast.classList.add('translate-y-0', 'opacity-100');
+  });
+
+  setTimeout(() => {
+    toast.classList.add('-translate-y-4', 'opacity-0');
+    setTimeout(() => toast.remove(), 300);
+  }, 5200);
+}
+
+// ==========================================
+// PEMANTAU EVENT LAGA / TIM FAVORIT (AUTO TOAST + SOUND)
+// ==========================================
+const favoriteLiveSnapshots = new Map();
+const triggeredFavoriteEventKeys = new Set();
+
+function isEventOrTeamFavorited(evt) {
+  if (!evt) return false;
+  const comp = evt.competitions?.[0];
+  const homeId = comp?.competitors?.find(c => c.homeAway === 'home')?.team?.id;
+  const awayId = comp?.competitors?.find(c => c.homeAway === 'away')?.team?.id;
+  const matchFav = typeof isFavorite === 'function' ? isFavorite(evt.id) : false;
+  const homeFav = typeof isTeamFavorite === 'function' ? isTeamFavorite(homeId) : false;
+  const awayFav = typeof isTeamFavorite === 'function' ? isTeamFavorite(awayId) : false;
+  return matchFav || homeFav || awayFav;
+}
+
+function processFavoriteLiveNotification(evt) {
+  if (!evt || !isEventOrTeamFavorited(evt)) return;
+
+  const comp = evt.competitions?.[0];
+  if (!comp) return;
+
+  const home = comp.competitors?.find(c => c.homeAway === 'home');
+  const away = comp.competitors?.find(c => c.homeAway === 'away');
+  const homeName = home?.team?.shortDisplayName || home?.team?.displayName || 'Home';
+  const awayName = away?.team?.shortDisplayName || away?.team?.displayName || 'Away';
+  const hScore = Number(home?.score) || 0;
+  const aScore = Number(away?.score) || 0;
+  const state = evt.status?.type?.state || 'pre';
+  const shortDetail = String(evt.status?.type?.shortDetail || '').toUpperCase();
+  const matchTitle = `${homeName} ${hScore} - ${aScore} ${awayName}`;
+  const clickPayload = {
+    leagueId: evt.leagueId || 'all',
+    eventId: evt.id,
+    leagueName: evt.leagueName || 'Pertandingan'
+  };
+
+  const prev = favoriteLiveSnapshots.get(String(evt.id));
+
+  if (!prev) {
+    favoriteLiveSnapshots.set(String(evt.id), {
+      state,
+      shortDetail,
+      hScore,
+      aScore
+    });
+    return;
+  }
+
+  // 1. Deteksi Kickoff Babak 1
+  if (prev.state === 'pre' && state === 'in') {
+    const key = `${evt.id}_ko1`;
+    if (!triggeredFavoriteEventKeys.has(key)) {
+      triggeredFavoriteEventKeys.add(key);
+      playEventSound('kickoff1');
+      showFloatingMatchToast('kickoff1', `${homeName} vs ${awayName}`, 'Pertandingan telah dimulai!', clickPayload);
+    }
+  }
+
+  // 2. Deteksi Half Time (HT)
+  if (prev.shortDetail !== 'HT' && shortDetail === 'HT') {
+    const key = `${evt.id}_ht`;
+    if (!triggeredFavoriteEventKeys.has(key)) {
+      triggeredFavoriteEventKeys.add(key);
+      playEventSound('halftime');
+      showFloatingMatchToast('halftime', matchTitle, 'Babak pertama berakhir (HT)', clickPayload);
+    }
+  }
+
+  // 3. Deteksi Kickoff Babak 2
+  if (prev.shortDetail === 'HT' && state === 'in' && shortDetail !== 'HT') {
+    const key = `${evt.id}_ko2`;
+    if (!triggeredFavoriteEventKeys.has(key)) {
+      triggeredFavoriteEventKeys.add(key);
+      playEventSound('kickoff2');
+      showFloatingMatchToast('kickoff2', matchTitle, 'Babak kedua dimulai!', clickPayload);
+    }
+  }
+
+  // 4. Deteksi Gol (Perubahan Skor saat Live)
+  if (state === 'in' && (hScore > prev.hScore || aScore > prev.aScore)) {
+    const scorerSide = hScore > prev.hScore ? homeName : awayName;
+    const key = `${evt.id}_goal_${hScore}_${aScore}`;
+    if (!triggeredFavoriteEventKeys.has(key)) {
+      triggeredFavoriteEventKeys.add(key);
+      playEventSound('goal');
+      showFloatingMatchToast('goal', matchTitle, `Gol dicetak oleh ${scorerSide} (${shortDetail || 'LIVE'})`, clickPayload);
+    }
+  }
+
+  // 5. Deteksi Full Time (FT)
+  if (prev.state === 'in' && state === 'post') {
+    const key = `${evt.id}_ft`;
+    if (!triggeredFavoriteEventKeys.has(key)) {
+      triggeredFavoriteEventKeys.add(key);
+      playEventSound('fulltime');
+      showFloatingMatchToast('fulltime', matchTitle, 'Pertandingan selesai (FT)', clickPayload);
+    }
+  }
+
+  // 6. Deteksi Event Detail (Kartu Kuning, Kartu Merah, Corner) jika tersedia di payload
+  const detailsList = evt.details || comp.details || [];
+  if (Array.isArray(detailsList)) {
+    detailsList.forEach((d, idx) => {
+      const txt = String(d.type?.text || d.text || '').toLowerCase();
+      const clock = d.clock?.displayValue || idx;
+      const pName = d.participants?.[0]?.athlete?.displayName || '';
+      const evKey = `${evt.id}_det_${txt}_${clock}_${pName}`;
+      if (triggeredFavoriteEventKeys.has(evKey)) return;
+
+      if (txt.includes('red') || txt.includes('merah')) {
+        triggeredFavoriteEventKeys.add(evKey);
+        playEventSound('red');
+        showFloatingMatchToast('red', matchTitle, `Kartu Merah ${pName ? '(' + pName + ')' : ''} • ${clock}'`, clickPayload);
+      } else if (txt.includes('yellow') || txt.includes('kuning')) {
+        triggeredFavoriteEventKeys.add(evKey);
+        playEventSound('yellow');
+        showFloatingMatchToast('yellow', matchTitle, `Kartu Kuning ${pName ? '(' + pName + ')' : ''} • ${clock}'`, clickPayload);
+      } else if (txt.includes('corner') || txt.includes('sudut')) {
+        triggeredFavoriteEventKeys.add(evKey);
+        playEventSound('corner');
+        showFloatingMatchToast('corner', matchTitle, `Tendangan Sudut • ${clock}'`, clickPayload);
+      }
+    });
+  }
+
+  favoriteLiveSnapshots.set(String(evt.id), {
+    state,
+    shortDetail,
+    hScore,
+    aScore
+  });
+}
+
+// ==========================================
+// WIDGET PERTANDINGAN MENGAMBANG (FLOATING MINI PILL - LOGO, SKOR, MENIT)
+// ==========================================
+const PINNED_FLOAT_MATCH_KEY = 'bgs_pinned_float_match_v1';
+let pinnedFloatMatch = JSON.parse(localStorage.getItem(PINNED_FLOAT_MATCH_KEY) || 'null');
+
+function pinFloatingMatch(leagueId, eventId, leagueName) {
+  const evt = (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents))
+    ? cachedEvents.find(e => String(e.id) === String(eventId))
+    : null;
+
+  if (!evt) return;
+  const comp = evt.competitions?.[0];
+  const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
+  const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
+
+  pinnedFloatMatch = {
+    leagueId: evt.leagueId || leagueId || 'all',
+    eventId: String(evt.id),
+    leagueName: evt.leagueName || leagueName || 'Pertandingan',
+    homeName: home?.team?.shortDisplayName || home?.team?.displayName || 'Home',
+    awayName: away?.team?.shortDisplayName || away?.team?.displayName || 'Away',
+    homeLogo: typeof getTeamLogo === 'function' ? getTeamLogo(home?.team) : (home?.team?.logo || ''),
+    awayLogo: typeof getTeamLogo === 'function' ? getTeamLogo(away?.team) : (away?.team?.logo || ''),
+    homeScore: home?.score ?? '-',
+    awayScore: away?.score ?? '-',
+    state: evt.status?.type?.state || 'pre',
+    minuteLabel: formatFloatingMatchMinute(evt)
+  };
+
+  localStorage.setItem(PINNED_FLOAT_MATCH_KEY, JSON.stringify(pinnedFloatMatch));
+  renderFloatingMatchWidget();
+  showFloatingMatchToast('warning', 'Pertandingan Diapungkan', `${pinnedFloatMatch.homeName} vs ${pinnedFloatMatch.awayName} kini tampil mengambang.`);
+}
+
+function unpinFloatingMatch() {
+  pinnedFloatMatch = null;
+  localStorage.removeItem(PINNED_FLOAT_MATCH_KEY);
+  document.getElementById('bgs-floating-match-widget')?.remove();
+}
+
+function formatFloatingMatchMinute(evt) {
+  const state = evt?.status?.type?.state;
+  if (state === 'in') {
+    return evt.status?.type?.shortDetail || 'LIVE';
+  }
+  if (state === 'post') {
+    return 'FT';
+  }
+  try {
+    const d = new Date(evt.date);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch (e) {
+    return 'PRE';
+  }
+}
+
+function syncFloatingMatchWidgetFromEvents(eventsList) {
+  if (!pinnedFloatMatch || !Array.isArray(eventsList)) return;
+  const found = eventsList.find(e => String(e.id) === String(pinnedFloatMatch.eventId));
+  if (!found) return;
+
+  const comp = found.competitions?.[0];
+  const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
+  const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
+
+  pinnedFloatMatch.homeScore = home?.score ?? pinnedFloatMatch.homeScore;
+  pinnedFloatMatch.awayScore = away?.score ?? pinnedFloatMatch.awayScore;
+  pinnedFloatMatch.state = found.status?.type?.state || pinnedFloatMatch.state;
+  pinnedFloatMatch.minuteLabel = formatFloatingMatchMinute(found);
+
+  localStorage.setItem(PINNED_FLOAT_MATCH_KEY, JSON.stringify(pinnedFloatMatch));
+  renderFloatingMatchWidget();
+}
+
+function renderFloatingMatchWidget() {
+  let widget = document.getElementById('bgs-floating-match-widget');
+  if (!pinnedFloatMatch) {
+    if (widget) widget.remove();
+    return;
+  }
+
+  if (!widget) {
+    widget = document.createElement('div');
+    widget.id = 'bgs-floating-match-widget';
+    widget.className = 'fixed bottom-36 left-4 z-[95] bg-[#131822]/95 backdrop-blur-md border border-white/15 rounded-2xl px-2.5 py-2 shadow-2xl flex items-center gap-2 select-none touch-none cursor-grab active:cursor-grabbing';
+    document.body.appendChild(widget);
+    makeElementDraggable(widget);
+  }
+
+  const isLive = pinnedFloatMatch.state === 'in';
+  const scoreDisplay = pinnedFloatMatch.state === 'pre'
+    ? 'VS'
+    : `${pinnedFloatMatch.homeScore} - ${pinnedFloatMatch.awayScore}`;
+
+  widget.innerHTML = `
+    <div onclick="openMatchDetail('${pinnedFloatMatch.leagueId}', '${pinnedFloatMatch.eventId}', '${pinnedFloatMatch.leagueName.replace(/'/g, "\\'")}')" class="flex items-center gap-2 cursor-pointer">
+      <div class="flex flex-col items-center w-8">
+        <img src="${pinnedFloatMatch.homeLogo}" class="w-6 h-6 object-contain" alt="">
+        <span class="text-[8px] font-bold text-slate-300 truncate w-full text-center mt-0.5">${pinnedFloatMatch.homeName}</span>
+      </div>
+
+      <div class="flex flex-col items-center justify-center px-1.5 min-w-[46px]">
+        <span class="text-xs font-black text-white tabular-nums tracking-tight">${scoreDisplay}</span>
+        <span class="text-[8.5px] font-extrabold px-1.5 py-0.2 rounded-full mt-0.5 tabular-nums ${
+          isLive
+            ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40 animate-pulse'
+            : 'bg-white/[0.07] text-slate-300'
+        }">${pinnedFloatMatch.minuteLabel}</span>
+      </div>
+
+      <div class="flex flex-col items-center w-8">
+        <img src="${pinnedFloatMatch.awayLogo}" class="w-6 h-6 object-contain" alt="">
+        <span class="text-[8px] font-bold text-slate-300 truncate w-full text-center mt-0.5">${pinnedFloatMatch.awayName}</span>
+      </div>
+    </div>
+
+    <button onclick="unpinFloatingMatch()" class="ml-0.5 w-5 h-5 rounded-full bg-white/[0.07] hover:bg-rose-500/30 text-slate-400 hover:text-rose-300 flex items-center justify-center text-[10px]" title="Tutup Laga Mengambang">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  `;
+}
+
+function makeElementDraggable(el) {
+  let startX = 0, startY = 0, initialLeft = 0, initialTop = 0, isDragging = false;
+
+  const onStart = (clientX, clientY) => {
+    const rect = el.getBoundingClientRect();
+    startX = clientX;
+    startY = clientY;
+    initialLeft = rect.left;
+    initialTop = rect.top;
+    el.style.bottom = 'auto';
+    el.style.right = 'auto';
+    el.style.left = `${initialLeft}px`;
+    el.style.top = `${initialTop}px`;
+    isDragging = true;
+  };
+
+  const onMove = (clientX, clientY) => {
+    if (!isDragging) return;
+    const dx = clientX - startX;
+    const dy = clientY - startY;
+    const maxLeft = window.innerWidth - el.offsetWidth - 8;
+    const maxTop = window.innerHeight - el.offsetHeight - 8;
+    const newLeft = Math.min(Math.max(8, initialLeft + dx), Math.max(8, maxLeft));
+    const newTop = Math.min(Math.max(8, initialTop + dy), Math.max(8, maxTop));
+    el.style.left = `${newLeft}px`;
+    el.style.top = `${newTop}px`;
+  };
+
+  const onEnd = () => {
+    isDragging = false;
+  };
+
+  el.addEventListener('touchstart', (e) => {
+    if (e.target.closest('button')) return;
+    const t = e.touches[0];
+    onStart(t.clientX, t.clientY);
+  }, { passive: true });
+
+  el.addEventListener('touchmove', (e) => {
+    if (!isDragging) return;
+    const t = e.touches[0];
+    onMove(t.clientX, t.clientY);
+  }, { passive: true });
+
+  el.addEventListener('touchend', onEnd);
+
+  el.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button')) return;
+    onStart(e.clientX, e.clientY);
+    const mouseMoveHandler = (ev) => onMove(ev.clientX, ev.clientY);
+    const mouseUpHandler = () => {
+      onEnd();
+      window.removeEventListener('mousemove', mouseMoveHandler);
+      window.removeEventListener('mouseup', mouseUpHandler);
+    };
+    window.addEventListener('mousemove', mouseMoveHandler);
+    window.addEventListener('mouseup', mouseUpHandler);
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (pinnedFloatMatch) renderFloatingMatchWidget();
+});
+
+// ==========================================
+// SETTINGS MODAL CONTROLLER
+// ==========================================
 function openSettingsModal() {
   document.getElementById('snd-master').checked = soundSettings.master;
   document.getElementById('snd-goal').checked = soundSettings.goal;
@@ -42,8 +498,33 @@ function openSettingsModal() {
   document.getElementById('snd-yellow').checked = soundSettings.yellow;
   document.getElementById('snd-red').checked = soundSettings.red;
 
-  updateNotifPermissionUI();
+  // Pastikan opsi sakelar Notifikasi Mengambang tersedia di Pengaturan
   const modal = document.getElementById('settings-modal');
+  if (modal && !document.getElementById('snd-floating-toast-row')) {
+    const masterCheckbox = document.getElementById('snd-master');
+    const targetParent = masterCheckbox?.closest('.space-y-2, .space-y-3, .divide-y') || masterCheckbox?.parentElement?.parentElement;
+    if (targetParent) {
+      const row = document.createElement('div');
+      row.id = 'snd-floating-toast-row';
+      row.className = 'flex items-center justify-between py-2 border-t border-white/[0.07]';
+      row.innerHTML = `
+        <div>
+          <div class="text-xs font-bold text-slate-200">Notifikasi Mengambang Favorit</div>
+          <div class="text-[10px] text-slate-400">Animasi pop-up gol, kickoff, HT/FT, kartu & corner</div>
+        </div>
+        <input type="checkbox" id="snd-floating-toast" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+          onchange="updateSoundSetting('floatingToast', this.checked)">
+      `;
+      targetParent.appendChild(row);
+    }
+  }
+
+  const floatToastCheckbox = document.getElementById('snd-floating-toast');
+  if (floatToastCheckbox) {
+    floatToastCheckbox.checked = soundSettings.floatingToast ?? true;
+  }
+
+  updateNotifPermissionUI();
   modal.style.zIndex = getNextZIndex();
   modal.classList.remove('hidden');
 }
@@ -656,8 +1137,18 @@ function renderModalCompleteData(data, leagueId) {
     ? formattedTime 
     : (state === 'in' ? `<span class="text-rose-400 font-bold">${header.status?.type?.shortDetail || 'LIVE'}</span>` : statusDetail);
 
+  const safeLeagueName = (data.header?.league?.name || leagueId || '').replace(/'/g, "\\'");
+
   document.getElementById('modal-score-header').innerHTML = `
     <div class="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#1a2234] to-[#111622] p-5 shadow-xl text-white border border-white/10">
+      <div class="flex justify-end mb-2">
+        <button onclick="pinFloatingMatch('${leagueId}', '${header.id}', '${safeLeagueName}')"
+          class="px-2.5 py-1 rounded-full bg-white/[0.07] hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-400/40 text-[10px] font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-thumbtack text-[9px] text-emerald-400"></i>
+          <span>Apungkan Skor</span>
+        </button>
+      </div>
+
       <div class="flex items-center justify-between relative z-10">
         <div onclick="openTeamDetail('${leagueId}', '${home.team.id}', '${home.team.displayName.replace(/'/g, "\\'")}')" class="flex flex-col items-center gap-2 w-[38%] text-center cursor-pointer group">
           <div class="w-16 h-16 sm:w-20 sm:h-20 p-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center group-hover:scale-105 transition">

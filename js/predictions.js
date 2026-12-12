@@ -1,5 +1,5 @@
 // ==========================================
-// BGS PREDICTION SLIP & PARLAY MODULE (OBSIDIAN MATTE)
+// BGS PREDICTION SLIP & PARLAY MODULE (OBSIDIAN MATTE - NO ODDS)
 // ==========================================
 
 const PREDICTION_STORAGE_KEY = 'bgs_predictions_history_v1';
@@ -19,7 +19,7 @@ function savePredictionState() {
 // ==========================================
 // 1. LOGIKA TAMBAH / HAPUS PILIHAN KE SLIP
 // ==========================================
-function togglePredictionPick(eventId, market, pick, label, odds = 1.85) {
+function togglePredictionPick(eventId, market, pick, label) {
   const evt = (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents))
     ? cachedEvents.find(e => String(e.id) === String(eventId))
     : null;
@@ -28,7 +28,9 @@ function togglePredictionPick(eventId, market, pick, label, odds = 1.85) {
 
   const state = evt.status?.type?.state;
   if (state && state !== 'pre') {
-    alert('Pertandingan sudah dimulai atau selesai, tidak bisa ditebak lagi.');
+    if (typeof showFloatingMatchToast === 'function') {
+      showFloatingMatchToast('warning', 'Pasaran Ditutup', 'Pertandingan sudah dimulai atau selesai.');
+    }
     return;
   }
 
@@ -43,7 +45,6 @@ function togglePredictionPick(eventId, market, pick, label, odds = 1.85) {
   if (existingIdx !== -1) {
     predictionSlip.splice(existingIdx, 1);
   } else {
-    // Dalam satu pertandingan, ganti pilihan jika pasarannya sama (atau jika mode parlay, 1 laga max 1 pick)
     predictionSlip = predictionSlip.filter(item => {
       if (String(item.eventId) !== String(eventId)) return true;
       return activeSlipMode === 'single' ? item.market !== market : false;
@@ -58,8 +59,7 @@ function togglePredictionPick(eventId, market, pick, label, odds = 1.85) {
       kickoff: evt.date,
       market, // '1X2' | 'OU25' | 'BTTS'
       pick,   // 'HOME' | 'DRAW' | 'AWAY' | 'OVER' | 'UNDER' | 'YES' | 'NO'
-      label,
-      odds: Number(odds)
+      label
     });
   }
 
@@ -70,7 +70,6 @@ function togglePredictionPick(eventId, market, pick, label, odds = 1.85) {
 
 function setSlipMode(mode) {
   activeSlipMode = mode;
-  // Jika pindah ke parlay dan ada >1 pick dari laga yang sama, sisakan 1 per laga
   if (mode === 'parlay') {
     const seenEvents = new Set();
     predictionSlip = predictionSlip.filter(item => {
@@ -105,7 +104,9 @@ function submitPredictionSlip() {
   if (predictionSlip.length === 0) return;
 
   if (activeSlipMode === 'parlay' && predictionSlip.length < 2) {
-    alert('Mode Parlay minimal memilih 2 pertandingan berbeda.');
+    if (typeof showFloatingMatchToast === 'function') {
+      showFloatingMatchToast('warning', 'Parlay Minimal 2 Laga', 'Pilih minimal 2 pertandingan berbeda untuk mode Parlay.');
+    }
     return;
   }
 
@@ -117,19 +118,16 @@ function submitPredictionSlip() {
         ticketId: `SGL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: 'SINGLE',
         createdAt: nowIso,
-        status: 'pending', // 'pending' | 'won' | 'lost'
-        totalOdds: item.odds,
+        status: 'pending',
         legs: [{ ...item, legStatus: 'pending', finalScore: null }]
       });
     });
   } else {
-    const totalOdds = predictionSlip.reduce((acc, cur) => acc * cur.odds, 1);
     predictionHistory.unshift({
       ticketId: `PRL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type: 'PARLAY',
       createdAt: nowIso,
       status: 'pending',
-      totalOdds: Number(totalOdds.toFixed(2)),
       legs: predictionSlip.map(item => ({ ...item, legStatus: 'pending', finalScore: null }))
     });
   }
@@ -238,10 +236,13 @@ function buildMatchPredictionPanelHtml(eventId) {
   const state = evt.status?.type?.state;
   if (state !== 'pre') {
     return `
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-4 text-center mb-3">
+      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 text-center mb-3 flex items-center justify-between">
         <span class="text-[11px] font-bold text-slate-400">
-          <i class="fa-solid fa-lock text-amber-400 mr-1"></i> Pasaran tebakan ditutup karena laga sudah dimulai/selesai.
+          <i class="fa-solid fa-lock text-amber-400 mr-1"></i> Tebakan ditutup (laga berjalan/selesai)
         </span>
+        <button onclick="openPredictionHistoryModal()" class="text-[10px] font-bold text-emerald-400 hover:underline">
+          Riwayat (${predictionHistory.length})
+        </button>
       </div>
     `;
   }
@@ -270,22 +271,22 @@ function buildMatchPredictionPanelHtml(eventId) {
 
       <!-- 1X2 -->
       <div class="space-y-1.5">
-        <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pemenang (1X2)</div>
+        <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pemenang Pertandingan</div>
         <div class="grid grid-cols-3 gap-2 text-[11px]">
-          <button onclick="togglePredictionPick('${eventId}', '1X2', 'HOME', '${homeName.replace(/'/g, "\\'")} Menang', 2.10)"
-            class="p-2 rounded-xl border transition flex flex-col items-center ${btnClass('1X2', 'HOME')}">
+          <button onclick="togglePredictionPick('${eventId}', '1X2', 'HOME', '${homeName.replace(/'/g, "\\'")} Menang')"
+            class="p-2.5 rounded-xl border transition flex flex-col items-center justify-center ${btnClass('1X2', 'HOME')}">
             <span class="truncate w-full text-center">${homeName}</span>
-            <span class="text-[9px] text-slate-400 mt-0.5">1 (2.10)</span>
+            <span class="text-[9px] text-slate-400 mt-0.5">Tuan Rumah</span>
           </button>
-          <button onclick="togglePredictionPick('${eventId}', '1X2', 'DRAW', 'Seri (X)', 3.20)"
-            class="p-2 rounded-xl border transition flex flex-col items-center ${btnClass('1X2', 'DRAW')}">
+          <button onclick="togglePredictionPick('${eventId}', '1X2', 'DRAW', 'Seri')"
+            class="p-2.5 rounded-xl border transition flex flex-col items-center justify-center ${btnClass('1X2', 'DRAW')}">
             <span>Seri</span>
-            <span class="text-[9px] text-slate-400 mt-0.5">X (3.20)</span>
+            <span class="text-[9px] text-slate-400 mt-0.5">Imbang</span>
           </button>
-          <button onclick="togglePredictionPick('${eventId}', '1X2', 'AWAY', '${awayName.replace(/'/g, "\\'")} Menang', 2.45)"
-            class="p-2 rounded-xl border transition flex flex-col items-center ${btnClass('1X2', 'AWAY')}">
+          <button onclick="togglePredictionPick('${eventId}', '1X2', 'AWAY', '${awayName.replace(/'/g, "\\'")} Menang')"
+            class="p-2.5 rounded-xl border transition flex flex-col items-center justify-center ${btnClass('1X2', 'AWAY')}">
             <span class="truncate w-full text-center">${awayName}</span>
-            <span class="text-[9px] text-slate-400 mt-0.5">2 (2.45)</span>
+            <span class="text-[9px] text-slate-400 mt-0.5">Tamu</span>
           </button>
         </div>
       </div>
@@ -294,15 +295,13 @@ function buildMatchPredictionPanelHtml(eventId) {
       <div class="space-y-1.5">
         <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Gol (Over / Under 2.5)</div>
         <div class="grid grid-cols-2 gap-2 text-[11px]">
-          <button onclick="togglePredictionPick('${eventId}', 'OU25', 'OVER', 'Over 2.5 Gol', 1.90)"
-            class="p-2 rounded-xl border transition flex items-center justify-between px-3 ${btnClass('OU25', 'OVER')}">
-            <span>Over 2.5</span>
-            <span class="text-[10px] text-slate-400">1.90</span>
+          <button onclick="togglePredictionPick('${eventId}', 'OU25', 'OVER', 'Over 2.5 Gol')"
+            class="p-2.5 rounded-xl border transition text-center ${btnClass('OU25', 'OVER')}">
+            Over 2.5 (≥ 3 Gol)
           </button>
-          <button onclick="togglePredictionPick('${eventId}', 'OU25', 'UNDER', 'Under 2.5 Gol', 1.90)"
-            class="p-2 rounded-xl border transition flex items-center justify-between px-3 ${btnClass('OU25', 'UNDER')}">
-            <span>Under 2.5</span>
-            <span class="text-[10px] text-slate-400">1.90</span>
+          <button onclick="togglePredictionPick('${eventId}', 'OU25', 'UNDER', 'Under 2.5 Gol')"
+            class="p-2.5 rounded-xl border transition text-center ${btnClass('OU25', 'UNDER')}">
+            Under 2.5 (≤ 2 Gol)
           </button>
         </div>
       </div>
@@ -311,15 +310,13 @@ function buildMatchPredictionPanelHtml(eventId) {
       <div class="space-y-1.5">
         <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Kedua Tim Cetak Gol (BTTS)</div>
         <div class="grid grid-cols-2 gap-2 text-[11px]">
-          <button onclick="togglePredictionPick('${eventId}', 'BTTS', 'YES', 'BTTS: Ya', 1.80)"
-            class="p-2 rounded-xl border transition flex items-center justify-between px-3 ${btnClass('BTTS', 'YES')}">
-            <span>Ya (Kedua Tim Gol)</span>
-            <span class="text-[10px] text-slate-400">1.80</span>
+          <button onclick="togglePredictionPick('${eventId}', 'BTTS', 'YES', 'BTTS: Ya')"
+            class="p-2.5 rounded-xl border transition text-center ${btnClass('BTTS', 'YES')}">
+            Ya (Kedua Tim Gol)
           </button>
-          <button onclick="togglePredictionPick('${eventId}', 'BTTS', 'NO', 'BTTS: Tidak', 1.95)"
-            class="p-2 rounded-xl border transition flex items-center justify-between px-3 ${btnClass('BTTS', 'NO')}">
-            <span>Tidak</span>
-            <span class="text-[10px] text-slate-400">1.95</span>
+          <button onclick="togglePredictionPick('${eventId}', 'BTTS', 'NO', 'BTTS: Tidak')"
+            class="p-2.5 rounded-xl border transition text-center ${btnClass('BTTS', 'NO')}">
+            Tidak
           </button>
         </div>
       </div>
@@ -347,7 +344,7 @@ function injectPredictionUI() {
     <button id="bgs-slip-fab" onclick="openPredictionSlipModal()"
       class="fixed bottom-20 right-4 z-40 bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2.5 rounded-full shadow-2xl border border-emerald-400/40 flex items-center gap-2 text-xs font-extrabold transition transform active:scale-95">
       <i class="fa-solid fa-ticket"></i>
-      <span>Slip</span>
+      <span>Tebakan</span>
       <span id="bgs-slip-count" class="bg-[#0b0e14] text-emerald-400 px-2 py-0.5 rounded-full text-[10px] font-black">0</span>
     </button>
 
@@ -357,7 +354,7 @@ function injectPredictionUI() {
         <div class="p-4 bg-[#131822] border-b border-white/[0.08] flex items-center justify-between">
           <div class="flex items-center gap-2">
             <i class="fa-solid fa-ticket text-emerald-400"></i>
-            <h3 class="text-sm font-extrabold text-white">Slip Tebakan</h3>
+            <h3 class="text-sm font-extrabold text-white">Daftar Tebakan</h3>
           </div>
           <div class="flex items-center gap-2">
             <button onclick="openPredictionHistoryModal()" class="text-[11px] bg-white/[0.06] hover:bg-white/10 text-slate-200 px-2.5 py-1 rounded-lg font-bold">
@@ -452,7 +449,7 @@ function renderPredictionSlipContent() {
     body.innerHTML = `
       <div class="text-center py-10 text-slate-400 space-y-2">
         <i class="fa-solid fa-futbol text-2xl text-slate-500"></i>
-        <p class="text-xs font-bold text-slate-300">Slip Tebakan Masih Kosong</p>
+        <p class="text-xs font-bold text-slate-300">Belum Ada Tebakan Dipilih</p>
         <p class="text-[11px]">Buka detail pertandingan yang belum dimulai, lalu pilih Pemenang, Over/Under, atau BTTS.</p>
       </div>
     `;
@@ -466,24 +463,17 @@ function renderPredictionSlipContent() {
         <div class="text-[10px] text-slate-400 truncate">${item.leagueName} • ${item.matchName}</div>
         <div class="text-xs font-extrabold text-emerald-400 mt-0.5">${item.label}</div>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span class="text-xs font-black bg-white/[0.06] text-white px-2 py-1 rounded-lg">${item.odds.toFixed(2)}</span>
-        <button onclick="removeSlipItem(${idx})" class="text-slate-400 hover:text-rose-400 p-1">
-          <i class="fa-solid fa-trash text-xs"></i>
-        </button>
-      </div>
+      <button onclick="removeSlipItem(${idx})" class="text-slate-400 hover:text-rose-400 p-1.5 shrink-0">
+        <i class="fa-solid fa-trash text-xs"></i>
+      </button>
     </div>
   `).join('');
-
-  const totalOdds = activeSlipMode === 'parlay'
-    ? predictionSlip.reduce((acc, c) => acc * c.odds, 1).toFixed(2)
-    : '-';
 
   footer.innerHTML = `
     <div class="space-y-2.5">
       <div class="flex items-center justify-between text-xs">
-        <span class="text-slate-400">${activeSlipMode === 'parlay' ? `Total Odds Parlay (${predictionSlip.length} Laga)` : `Jumlah Tiket Single`}</span>
-        <span class="font-black text-emerald-400">${activeSlipMode === 'parlay' ? totalOdds + 'x' : predictionSlip.length + ' Tiket'}</span>
+        <span class="text-slate-400">${activeSlipMode === 'parlay' ? 'Mode Parlay (Semua wajib tembus)' : 'Mode Single (Dihitung per laga)'}</span>
+        <span class="font-black text-emerald-400">${predictionSlip.length} Pilihan</span>
       </div>
       <div class="flex gap-2">
         <button onclick="clearPredictionSlip()" class="px-3 py-2.5 rounded-xl bg-white/[0.06] text-slate-300 text-xs font-bold">
@@ -595,10 +585,7 @@ function renderPredictionHistoryContent() {
             <div class="text-slate-300 font-semibold truncate">${leg.matchName} ${leg.finalScore ? `<span class="text-emerald-400 font-bold">(${leg.finalScore})</span>` : ''}</div>
             <div class="text-[10px] text-slate-400">${leg.label}</div>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <span class="text-[10px] font-bold text-slate-400">@${leg.odds.toFixed(2)}</span>
-            ${icon}
-          </div>
+          <div class="shrink-0">${icon}</div>
         </div>
       `;
     }).join('');
@@ -608,7 +595,7 @@ function renderPredictionHistoryContent() {
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-1.5">
             <span class="text-[10px] font-black px-2 py-0.5 rounded bg-white/[0.07] text-slate-200">${ticket.type}</span>
-            <span class="text-[10px] text-slate-400 font-bold">Total Odds: ${ticket.totalOdds}x</span>
+            <span class="text-[10px] text-slate-400 font-bold">${ticket.legs.length} Pilihan</span>
           </div>
           ${badgeHtml}
         </div>
