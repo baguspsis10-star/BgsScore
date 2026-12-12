@@ -1,5 +1,5 @@
 // ==========================================
-// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA ANTI-BLOCK & ANTI-LOGO PHOTO LOADER)
+// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA ANTI-BLOCK & ANTI-LOGO PHOTO LOADER + AUTO-SETTLE)
 // ==========================================
 
 // URL Backend Replit BRI Liga 1 (Fallback / Legacy Reference)
@@ -739,6 +739,10 @@ async function fetchAllMatches() {
     );
     cachedEvents = allEvents;
 
+    if (typeof settleAllPredictionsFromEvents === 'function') {
+      settleAllPredictionsFromEvents(allEvents);
+    }
+
     allEvents.forEach(evt => monitorLiveFavoriteEvents(evt));
     renderMatchesCards('matches-container', allEvents, selectedLeague === 'all');
   } catch (err) {
@@ -774,6 +778,9 @@ async function fetchLiveMatchesStructured() {
     );
     
     cachedEvents = allEvents;
+    if (typeof settleAllPredictionsFromEvents === 'function') {
+      settleAllPredictionsFromEvents(allEvents);
+    }
     allEvents.forEach(evt => monitorLiveFavoriteEvents(evt));
 
     const now = new Date();
@@ -891,6 +898,9 @@ async function fetchFavoritedMatchesStructured() {
       });
 
     cachedEvents = favEvents;
+    if (typeof settleAllPredictionsFromEvents === 'function') {
+      settleAllPredictionsFromEvents(favEvents);
+    }
     favEvents.forEach(evt => monitorLiveFavoriteEvents(evt));
 
     const finishedEvents = sortEventsByFavoriteAndDate(favEvents.filter(e => e.status?.type?.state === 'post'));

@@ -994,7 +994,11 @@ function renderModalCompleteData(data, leagueId) {
     `;
   }
 
-  document.getElementById('mcontent-summary').innerHTML = eventsTimelineHtml;
+  const predictPanelHtml = typeof buildMatchPredictionPanelHtml === 'function'
+    ? buildMatchPredictionPanelHtml(header.id)
+    : '';
+
+  document.getElementById('mcontent-summary').innerHTML = predictPanelHtml + eventsTimelineHtml;
 
   // ROSTERS / LINEUP PITCH
   const rosters = data.rosters || [];
