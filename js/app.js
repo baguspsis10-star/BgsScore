@@ -1,607 +1,238 @@
-// APP INITIALIZATION & CORE CONTROLLER MODULE
+// ==========================================
+// MAIN APPLICATION CONTROLLER (OBSIDIAN MINIMALIST UI)
+// ==========================================
 
-// Manual refresh button: request a fresh official Liga 1 snapshot before
-// re-rendering the active view. Other leagues continue through their normal
-// loading path.
-async function manualRefreshData() {
-  try {
-    if (typeof refreshLiga1OfficialData === 'function') {
-      await refreshLiga1OfficialData();
-    }
-  } catch (err) {
-    console.warn('Refresh manual Liga 1 gagal, memakai cache/API biasa:', err);
-  }
-  await loadData(false);
-}
+let currentMainTab = 'all';
+let autoRefreshTimer = null;
 
-// Main Data Loading Handler
-async function loadData(isSilent = false) {
-  const refreshIcon = document.getElementById('refresh-icon');
-  if (refreshIcon) refreshIcon.classList.add('fa-spin');
+// ==========================================
+// 1. HEADER SEARCH DRAWER & FILTER
+// ==========================================
+function toggleHeaderSearch() {
+  const drawer = document.getElementById('header-search-drawer');
+  const input = document.getElementById('match-search-input');
+  const btn = document.getElementById('btn-toggle-search');
+  if (!drawer) return;
 
-  if (!isSilent) {
-    document.getElementById('loading').classList.remove('hidden');
-    document.getElementById('matches-container').classList.add('hidden');
-    document.getElementById('live-container').classList.add('hidden');
-    if (document.getElementById('fav-container')) document.getElementById('fav-container').classList.add('hidden');
-    document.getElementById('standings-container').classList.add('hidden');
-    if (document.getElementById('news-container')) document.getElementById('news-container').classList.add('hidden');
-    document.getElementById('search-results-container').classList.add('hidden');
+  const isHidden = drawer.classList.contains('hidden');
+  drawer.classList.toggle('hidden');
+
+  if (btn) {
+    btn.classList.toggle('text-emerald-400', isHidden);
+    btn.classList.toggle('border-emerald-500/40', isHidden);
   }
 
-  try {
-    updateActiveLeagueBadge();
-    updateDataSaverUI();
-
-    if (activeNav === 'all') {
-      await fetchAllMatches();
-    } else if (activeNav === 'live') {
-      await fetchLiveMatchesStructured();
-    } else if (activeNav === 'fav') {
-      await fetchFavoritedMatchesStructured();
-    } else if (activeNav === 'league') {
-      await fetchStandingsForSelectedLeague();
-    } else if (activeNav === 'news') {
-      const newsCont = document.getElementById('news-container');
-      if (newsCont) newsCont.classList.remove('hidden');
-
-      if (typeof fetchESPNNews === 'function') {
-        await fetchESPNNews();
-      } else if (newsCont) {
-        newsCont.innerHTML = `
-          <div class="text-center py-12 text-slate-400 space-y-2 bg-slate-900/50 border border-slate-800 rounded-2xl">
-            <i class="fa-solid fa-triangle-exclamation text-amber-400 text-2xl"></i>
-            <p class="text-xs font-bold text-white">File <code class="bg-slate-800 px-1.5 py-0.5 rounded text-emerald-400">js/news.js</code> belum ditemukan!</p>
-            <p class="text-[10px] text-slate-400">Pastikan kamu sudah membuat file <code class="text-slate-200">news.js</code> di dalam folder <code class="text-slate-200">js/</code>.</p>
-          </div>
-        `;
-      }
-    }
-
-    if (currentOpenModal) {
-      await openMatchDetail(
-        currentOpenModal.leagueId,
-        currentOpenModal.eventId,
-        currentOpenModal.leagueName,
-        true
-      );
-    }
-  } catch (err) {
-    console.error('Gagal memuat data:', err);
-
-    // Jangan biarkan layar loading menggantung ketika API gagal.
-    if (!isSilent) {
-      const viewByNav = {
-        all: 'matches-container',
-        live: 'live-container',
-        fav: 'fav-container',
-        league: 'standings-container',
-        news: 'news-container'
-      };
-
-      const target = document.getElementById(
-        viewByNav[activeNav] || 'matches-container'
-      );
-
-      if (target) {
-        target.innerHTML = `
-          <div class="text-center py-10 px-4 text-slate-400 bg-[#180d30] border border-red-400/20 rounded-2xl">
-            <i class="fa-solid fa-wifi text-2xl text-red-400 mb-2"></i>
-            <p class="text-xs font-bold text-white">Data belum bisa dimuat</p>
-            <p class="text-[10px] mt-1">Periksa koneksi internet lalu tekan tombol refresh.</p>
-          </div>
-        `;
-
-        target.classList.remove('hidden');
-      }
-    }
-  } finally {
-    // Selalu matikan spinner, baik request berhasil maupun gagal.
-    document.getElementById('loading')?.classList.add('hidden');
-
-    if (refreshIcon) {
-      refreshIcon.classList.remove('fa-spin');
-    }
+  if (isHidden && input) {
+    setTimeout(() => input.focus(), 50);
   }
 }
 
-// Bottom Navigation Switcher
-function bottomNavSwitch(navType) {
-  activeNav = navType;
-  clearSearch();
-
-  document.querySelectorAll('.bnav-item').forEach(el => {
-    el.classList.remove('text-emerald-400', 'font-bold');
-    el.classList.add('text-slate-400');
-  });
-
-  const activeBtn = document.getElementById(`bnav-${navType}`);
-
-  if (activeBtn) {
-    activeBtn.classList.remove('text-slate-400');
-    activeBtn.classList.add('text-emerald-400', 'font-bold');
-  }
-
-  const topHeader = document.getElementById('top-all-matches-header');
-  const dateStrip = document.getElementById('date-strip-container');
-
-  if (navType === 'all') {
-    if (topHeader) topHeader.classList.remove('hidden');
-    if (dateStrip) dateStrip.classList.remove('hidden');
-
-    document
-      .getElementById('active-badge-container')
-      .classList.remove('hidden');
-
-    document.getElementById('active-mode-tag').innerText =
-      'Urut Waktu & Tim Favorit';
-  } else if (navType === 'live' || navType === 'fav') {
-    if (topHeader) topHeader.classList.add('hidden');
-    if (dateStrip) dateStrip.classList.add('hidden');
-
-    document
-      .getElementById('active-badge-container')
-      .classList.add('hidden');
-  } else if (navType === 'league') {
-    if (topHeader) topHeader.classList.add('hidden');
-    if (dateStrip) dateStrip.classList.add('hidden');
-
-    document
-      .getElementById('active-badge-container')
-      .classList.remove('hidden');
-
-    document.getElementById('active-mode-tag').innerText = 'League';
-
-    selectedStandingsLeague = null;
-    selectedStandingsTab = 'table';
-  } else if (navType === 'news') {
-    if (topHeader) topHeader.classList.add('hidden');
-    if (dateStrip) dateStrip.classList.add('hidden');
-
-    document
-      .getElementById('active-badge-container')
-      .classList.add('hidden');
-
-    const newsCont = document.getElementById('news-container');
-
-    if (newsCont) {
-      newsCont.classList.remove('hidden');
-    }
-  }
-
-  loadData(false);
-}
-
-// Search Handler
-function handleSearch(query) {
-  const searchContainer = document.getElementById(
-    'search-results-container'
-  );
-
-  const clearBtn = document.getElementById(
-    'search-clear-btn'
-  );
-
-  const dateStrip = document.getElementById(
-    'date-strip-container'
-  );
-
-  const q = query.trim().toLowerCase();
-
-  if (q === '') {
-    clearBtn.classList.add('hidden');
-    searchContainer.classList.add('hidden');
-
-    if (activeNav === 'all') {
-      document
-        .getElementById('matches-container')
-        .classList.remove('hidden');
-
-      if (dateStrip) {
-        dateStrip.classList.remove('hidden');
-      }
-    }
-
-    if (activeNav === 'live') {
-      document
-        .getElementById('live-container')
-        .classList.remove('hidden');
-    }
-
-    if (activeNav === 'fav') {
-      document
-        .getElementById('fav-container')
-        .classList.remove('hidden');
-    }
-
-    if (activeNav === 'league') {
-      document
-        .getElementById('standings-container')
-        .classList.remove('hidden');
-    }
-
-    if (
-      activeNav === 'news' &&
-      document.getElementById('news-container')
-    ) {
-      document
-        .getElementById('news-container')
-        .classList.remove('hidden');
-    }
-
-    return;
-  }
-
-  clearBtn.classList.remove('hidden');
-
-  document
-    .getElementById('matches-container')
-    .classList.add('hidden');
-
-  document
-    .getElementById('live-container')
-    .classList.add('hidden');
-
-  if (document.getElementById('fav-container')) {
-    document
-      .getElementById('fav-container')
-      .classList.add('hidden');
-  }
-
-  document
-    .getElementById('standings-container')
-    .classList.add('hidden');
-
-  if (document.getElementById('news-container')) {
-    document
-      .getElementById('news-container')
-      .classList.add('hidden');
-  }
-
-  if (dateStrip) {
-    dateStrip.classList.add('hidden');
-  }
-
-  searchContainer.innerHTML = '';
-  searchContainer.classList.remove('hidden');
-
-  const matchedLeagues = LEAGUES.filter(l =>
-    l.name.toLowerCase().includes(q) ||
-    l.country.toLowerCase().includes(q)
-  );
-
-  const matchedEvents = cachedEvents.filter(e => {
-    const homeName =
-      e.competitions?.[0]?.competitors?.find(
-        c => c.homeAway === 'home'
-      )?.team?.displayName || '';
-
-    const awayName =
-      e.competitions?.[0]?.competitors?.find(
-        c => c.homeAway === 'away'
-      )?.team?.displayName || '';
-
-    const leagueName = e.leagueName || '';
-
-    return (
-      homeName.toLowerCase().includes(q) ||
-      awayName.toLowerCase().includes(q) ||
-      leagueName.toLowerCase().includes(q)
-    );
-  });
-
-  if (
-    matchedLeagues.length === 0 &&
-    matchedEvents.length === 0
-  ) {
-    searchContainer.innerHTML = `
-      <div class="text-center py-10 text-slate-500 bg-slate-900/50 border border-slate-800 rounded-2xl text-xs">
-        <i class="fa-solid fa-magnifying-glass text-2xl mb-2 block text-slate-600"></i>
-        Tidak ditemukan liga atau pertandingan untuk "<strong>${query}</strong>"
-      </div>
-    `;
-
-    return;
-  }
-
-  if (matchedLeagues.length > 0) {
-    const leagueSec = document.createElement('div');
-    leagueSec.className = 'space-y-2';
-
-    leagueSec.innerHTML = `
-      <div class="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5 pb-1 border-b border-slate-800">
-        <i class="fa-solid fa-trophy"></i>
-        Liga Ditemukan (${matchedLeagues.length})
-      </div>
-
-      <div class="flex flex-col gap-1.5">
-        ${matchedLeagues
-          .map(
-            l => `
-              <button onclick="selectStandingsLeague('${l.id}'); bottomNavSwitch('league'); clearSearch();" class="p-2 bg-slate-900 border border-slate-800 hover:border-emerald-500/50 rounded-xl flex items-center gap-2.5 text-left transition w-full">
-                <img src="${generateUnlicensedLeagueBadge(
-                  l.id,
-                  l.name,
-                  l.country
-                )}" loading="lazy" class="w-5 h-5 object-contain shrink-0" alt="">
-
-                <div class="flex-1 min-w-0 pr-1">
-                  <div class="text-xs font-bold text-white whitespace-normal break-words">
-                    ${l.flag ? l.flag + ' ' : ''}${l.name}
-                  </div>
-
-                  <div class="text-[9px] text-slate-400 mt-0.5">
-                    ${l.country}
-                  </div>
-                </div>
-
-                <i class="fa-solid fa-chevron-right text-[9px] text-slate-600 shrink-0"></i>
-              </button>
-            `
-          )
-          .join('')}
-      </div>
-    `;
-
-    searchContainer.appendChild(leagueSec);
-  }
-
-  if (matchedEvents.length > 0) {
-    const matchSec = document.createElement('div');
-    matchSec.className = 'space-y-2 pt-2';
-
-    matchSec.innerHTML = `
-      <div class="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5 pb-1 border-b border-slate-800">
-        <i class="fa-solid fa-futbol"></i>
-        Pertandingan Ditemukan (${matchedEvents.length})
-      </div>
-
-      <div id="search-matches-grid" class="space-y-2.5"></div>
-    `;
-
-    searchContainer.appendChild(matchSec);
-
-    renderMatchesCards(
-      'search-matches-grid',
-      matchedEvents,
-      true
-    );
-  }
-}
-
-// Clear Search Field
-function clearSearch() {
-  const input = document.getElementById('search-input');
-
+function clearHeaderSearch() {
+  const input = document.getElementById('match-search-input');
+  const btn = document.getElementById('btn-toggle-search');
   if (input) {
     input.value = '';
+    filterMatchesBySearch('');
   }
-
-  handleSearch('');
+  document.getElementById('header-search-drawer')?.classList.add('hidden');
+  if (btn) {
+    btn.classList.remove('text-emerald-400', 'border-emerald-500/40');
+  }
 }
 
-// Toggle Finished Section in Live View
-function toggleFinishedInLiveView() {
-  showFinishedInLive = !showFinishedInLive;
+function filterMatchesBySearch(keyword) {
+  const query = String(keyword || '').trim().toLowerCase();
+  if (!Array.isArray(cachedEvents)) return;
 
-  const el = document.getElementById('live-finished-grid');
-  const icon = document.getElementById('finished-toggle-icon');
+  if (!query) {
+    if (currentMainTab === 'all') {
+      renderMatchesCards('matches-container', cachedEvents, selectedLeague === 'all');
+    }
+    return;
+  }
 
-  if (el) {
-    el.classList.toggle(
-      'hidden',
-      !showFinishedInLive
+  const filtered = cachedEvents.filter(evt => {
+    const comp = evt.competitions?.[0];
+    const home = comp?.competitors?.find(c => c.homeAway === 'home')?.team?.displayName || '';
+    const away = comp?.competitors?.find(c => c.homeAway === 'away')?.team?.displayName || '';
+    const league = evt.leagueName || '';
+    return (
+      home.toLowerCase().includes(query) ||
+      away.toLowerCase().includes(query) ||
+      league.toLowerCase().includes(query)
     );
-  }
+  });
 
-  if (icon) {
-    icon.className = `fa-solid fa-chevron-${
-      showFinishedInLive ? 'up' : 'down'
-    } text-[10px]`;
+  if (currentMainTab === 'all') {
+    renderMatchesCards('matches-container', filtered, true);
   }
 }
 
-// Toggle Upcoming Section in Live View
-function toggleUpcomingInLiveView() {
-  showUpcomingInLive = !showUpcomingInLive;
+// ==========================================
+// 2. DATE STRIP MINIMALIST (H-3 s/d H+4)
+// ==========================================
+function renderDateStrip() {
+  const container = document.getElementById('date-strip-container');
+  if (!container) return;
 
-  const el = document.getElementById('live-upcoming-grid');
-  const icon = document.getElementById('upcoming-toggle-icon');
+  const today = new Date();
+  const todayStr = getFormattedDate(today);
+  if (!selectedDateFilter) selectedDateFilter = todayStr;
 
-  if (el) {
-    el.classList.toggle(
-      'hidden',
-      !showUpcomingInLive
-    );
+  const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+  let html = '';
+
+  for (let offset = -3; offset <= 4; offset++) {
+    const d = new Date(today.getTime() + offset * 24 * 60 * 60 * 1000);
+    const dateStr = getFormattedDate(d);
+    const isSelected = selectedDateFilter === dateStr;
+    const isToday = offset === 0;
+
+    const labelDay = isToday ? 'Hari Ini' : dayNames[d.getDay()];
+    const labelNum = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+    html += `
+      <button onclick="selectDateFilter('${dateStr}')"
+        class="px-3 py-1.5 rounded-xl text-center shrink-0 transition flex flex-col items-center min-w-[58px] border ${
+          isSelected
+            ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300 font-extrabold'
+            : 'bg-white/[0.02] hover:bg-white/[0.06] border-white/[0.05] text-slate-400 font-medium'
+        }">
+        <span class="text-[9.5px] uppercase tracking-wider leading-none">${labelDay}</span>
+        <span class="text-[11px] mt-1 tabular-nums leading-none ${isSelected ? 'text-white' : 'text-slate-300'}">${labelNum}</span>
+      </button>
+    `;
   }
 
-  if (icon) {
-    icon.className = `fa-solid fa-chevron-${
-      showUpcomingInLive ? 'up' : 'down'
-    } text-[10px]`;
-  }
+  container.innerHTML = html;
 }
 
-// Toggle Finished Section in Favorited View
-function toggleFinishedInFavView() {
-  showFinishedInFav = !showFinishedInFav;
-
-  const el = document.getElementById('fav-finished-grid');
-  const icon = document.getElementById(
-    'fav-finished-toggle-icon'
-  );
-
-  if (el) {
-    el.classList.toggle(
-      'hidden',
-      !showFinishedInFav
-    );
-  }
-
-  if (icon) {
-    icon.className = `fa-solid fa-chevron-${
-      showFinishedInFav ? 'up' : 'down'
-    } text-[10px]`;
-  }
+function selectDateFilter(dateStr) {
+  selectedDateFilter = dateStr;
+  renderDateStrip();
+  refreshActiveView(true);
 }
 
-// Toggle Upcoming Section in Favorited View
-function toggleUpcomingInFavView() {
-  showUpcomingInFav = !showUpcomingInFav;
-
-  const el = document.getElementById('fav-upcoming-grid');
-  const icon = document.getElementById(
-    'fav-upcoming-toggle-icon'
-  );
-
-  if (el) {
-    el.classList.toggle(
-      'hidden',
-      !showUpcomingInFav
-    );
-  }
-
-  if (icon) {
-    icon.className = `fa-solid fa-chevron-${
-      showUpcomingInFav ? 'up' : 'down'
-    } text-[10px]`;
-  }
-}
-
-// Change Selected League Filter
+// ==========================================
+// 3. FILTER LIGA & LABEL HEADER
+// ==========================================
 function changeLeague(leagueId) {
   selectedLeague = leagueId;
-
-  document.querySelectorAll('.league-btn').forEach(btn => {
-    btn.classList.remove(
-      'bg-emerald-600',
-      'text-white'
-    );
-
-    btn.classList.add(
-      'bg-slate-800',
-      'text-slate-300'
-    );
-  });
-
-  const activeBtn = document.getElementById(
-    `btn-${leagueId}`
-  );
-
-  if (activeBtn) {
-    activeBtn.classList.remove(
-      'bg-slate-800',
-      'text-slate-300'
-    );
-
-    activeBtn.classList.add(
-      'bg-emerald-600',
-      'text-white'
-    );
+  const labelEl = document.getElementById('header-active-league');
+  if (labelEl) {
+    if (leagueId === 'all') {
+      labelEl.innerText = 'Semua Liga';
+    } else {
+      const found = typeof LEAGUES !== 'undefined' ? LEAGUES.find(l => l.id === leagueId) : null;
+      labelEl.innerText = found ? found.name : leagueId;
+    }
   }
-
-  loadData(false);
-}
-
-// Update Active League Badge UI
-function updateActiveLeagueBadge() {
-  const badge = document.getElementById(
-    'active-league-badge'
-  );
-
-  if (selectedLeague === 'all') {
-    badge.innerHTML = `
-      <i class="fa-solid fa-globe text-emerald-400"></i>
-      Semua Liga
-    `;
+  if (currentMainTab !== 'all') {
+    switchMainTab('all');
   } else {
-    const found = LEAGUES.find(
-      l => l.id === selectedLeague
-    );
-
-    if (found) {
-      badge.innerHTML = `
-        <img src="${generateUnlicensedLeagueBadge(
-          found.id,
-          found.name,
-          found.country
-        )}" loading="lazy" class="w-3.5 h-3.5 object-contain" alt="">
-        ${found.flag ? found.flag + ' ' : ''}${found.name}
-      `;
-    }
+    refreshActiveView(true);
   }
 }
 
-// Initialize App & Auto Refresh Loop
-document.addEventListener('DOMContentLoaded', () => {
-  displayTimezoneInfo();
-  renderDateStrip();
-  bottomNavSwitch('live');
+// ==========================================
+// 4. NAVIGASI TAB UTAMA (JADWAL, LIVE, FAVORIT, KLASEMEN)
+// ==========================================
+function switchMainTab(tab) {
+  currentMainTab = tab;
 
-  setInterval(() => {
-    if (
-      activeNav === 'live' ||
-      activeNav === 'fav' ||
-      (
-        activeNav === 'all' &&
-        selectedDateFilter === getFormattedDate(new Date())
-      )
-    ) {
-      loadData(true);
+  const views = ['all', 'live', 'fav', 'standings'];
+  views.forEach(v => {
+    const sec = document.getElementById(`view-${v}`);
+    const navBtn = document.getElementById(`nav-${v}`);
+    if (sec) sec.classList.toggle('hidden', v !== tab);
+    if (navBtn) {
+      if (v === tab) {
+        navBtn.className = 'flex flex-col items-center justify-center gap-1 text-emerald-400 transition';
+      } else {
+        navBtn.className = 'flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-200 transition';
+      }
     }
-  }, 10000);
-});
+  });
 
-// Service Worker Engine Registration
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    const swCode = `
-      const CACHE_NAME = 'bgs-scorehub-v2';
+  const dateWrapper = document.getElementById('date-strip-wrapper');
+  if (dateWrapper) {
+    dateWrapper.classList.toggle('hidden', tab !== 'all');
+  }
 
-      self.addEventListener('install', (e) => {
-        self.skipWaiting();
-      });
+  refreshActiveView(true);
+}
 
-      self.addEventListener('activate', (e) => {
-        self.clients.claim();
-      });
+async function refreshActiveView(showLoader = false) {
+  const loader = document.getElementById('main-loading');
+  if (showLoader && loader) loader.classList.remove('hidden');
 
-      self.addEventListener('fetch', (e) => {
-        if (e.request.destination === 'image') {
-          e.respondWith(
-            caches.match(e.request).then((cachedResponse) => {
-              if (cachedResponse) return cachedResponse;
+  try {
+    if (currentMainTab === 'all') {
+      await fetchAllMatches();
+    } else if (currentMainTab === 'live') {
+      await fetchLiveMatchesStructured();
+    } else if (currentMainTab === 'fav') {
+      await fetchFavoritedMatchesStructured();
+    } else if (currentMainTab === 'standings') {
+      initStandingsDropdown();
+      const select = document.getElementById('standings-league-select');
+      if (select && select.value) {
+        await loadStandingsView(select.value);
+      }
+    }
 
-              return fetch(e.request).then((networkResponse) => {
-                return caches.open(CACHE_NAME).then((cache) => {
-                  cache.put(
-                    e.request,
-                    networkResponse.clone()
-                  );
+    // Jika modal detail laga sedang terbuka, perbarui secara silent
+    if (typeof currentOpenModal !== 'undefined' && currentOpenModal) {
+      openMatchDetail(currentOpenModal.leagueId, currentOpenModal.eventId, currentOpenModal.leagueName, true);
+    }
+  } finally {
+    if (loader) loader.classList.add('hidden');
+  }
+}
 
-                  return networkResponse;
-                });
-              });
-            })
-          );
-        }
-      });
-    `;
+function initStandingsDropdown() {
+  const select = document.getElementById('standings-league-select');
+  if (!select || select.options.length > 0 || typeof LEAGUES === 'undefined') return;
 
-    const blob = new Blob(
-      [swCode],
-      { type: 'application/javascript' }
-    );
-
-    const swUrl = URL.createObjectURL(blob);
-
-    navigator.serviceWorker
-      .register(swUrl)
-      .then(() => {
-        console.log('BGS Cache Engine Active!');
-      })
-      .catch(err => {
-        console.error('ServiceWorker Error:', err);
-      });
+  LEAGUES.forEach(l => {
+    const opt = document.createElement('option');
+    opt.value = l.id;
+    opt.textContent = `${l.flag || '⚽'} ${l.name}`;
+    select.appendChild(opt);
   });
 }
+
+async function loadStandingsView(leagueId) {
+  const container = document.getElementById('standings-container');
+  if (!container) return;
+
+  const targetLeague = (typeof LEAGUES !== 'undefined' ? LEAGUES.find(l => l.id === leagueId) : null) || {
+    id: leagueId,
+    name: 'Klasemen'
+  };
+
+  container.innerHTML = `
+    <div class="flex flex-col items-center justify-center py-10 text-slate-400 gap-2">
+      <i class="fa-solid fa-circle-notch fa-spin text-xl text-emerald-400"></i>
+      <span class="text-xs">Memuat klasemen...</span>
+    </div>
+  `;
+
+  if (typeof renderLeagueStandingsTable === 'function') {
+    container.innerHTML = '';
+    await renderLeagueStandingsTable(targetLeague, container, []);
+  }
+}
+
+// ==========================================
+// 5. INITIALIZATION & AUTO-POLLING (30 DETIK)
+// ==========================================
+document.addEventListener('DOMContentLoaded', () => {
+  renderDateStrip();
+  refreshActiveView(true);
+
+  if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+  autoRefreshTimer = setInterval(() => {
+    refreshActiveView(false);
+  }, 30000);
+});
