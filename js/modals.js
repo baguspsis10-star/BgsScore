@@ -311,6 +311,8 @@ function processFavoriteLiveNotification(evt) {
 const PINNED_FLOAT_MATCHES_KEY = 'bgs_pinned_float_matches_v2';
 const MAX_PINNED_FLOAT_MATCHES = 3;
 
+let currentModalMatchSnapshot = null;
+
 let pinnedFloatMatches = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem(PINNED_FLOAT_MATCHES_KEY) || 'null');
@@ -331,7 +333,6 @@ let pipLogoCache = {};
 function initPiPElements() {
   if (!pipCanvas) {
     pipCanvas = document.createElement('canvas');
-    // Resolusi HD 1:1 (640x640) agar tajam & proporsional di jendela PiP Android/MIUI
     pipCanvas.width = 640;
     pipCanvas.height = 640;
   }
@@ -382,11 +383,9 @@ async function drawFloatingScoreToCanvas() {
   const w = pipCanvas.width;   // 640
   const h = pipCanvas.height;  // 640
 
-  // 1. Background Obsidian Matte
   ctx.fillStyle = '#0b0e14';
   ctx.fillRect(0, 0, w, h);
 
-  // Outer Card Container
   ctx.fillStyle = '#131822';
   drawRoundedRectPath(ctx, 20, 20, w - 40, h - 40, 44);
   ctx.fill();
@@ -395,7 +394,6 @@ async function drawFloatingScoreToCanvas() {
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  // Preload semua logo sekaligus
   const logoPairs = await Promise.all(
     pinnedFloatMatches.map(async (m) => ({
       homeImg: await loadPiPLogoImage(m.homeLogo),
@@ -403,13 +401,12 @@ async function drawFloatingScoreToCanvas() {
     }))
   );
 
-  // MODE A: 1 PERTANDINGAN (Kartu Fokus Proporsional & Rapi)
+  // MODE A: 1 PERTANDINGAN
   if (pinnedFloatMatches.length === 1) {
     const m = pinnedFloatMatches[0];
     const { homeImg, awayImg } = logoPairs[0];
     const isLive = m.state === 'in';
 
-    // Header Liga Bersih
     const cleanLeague = (m.leagueName || 'LIVE SCORE')
       .replace(/20\d{2}[\s/-]*\d{2}/g, '')
       .trim()
@@ -420,7 +417,6 @@ async function drawFloatingScoreToCanvas() {
     ctx.textAlign = 'center';
     ctx.fillText(cleanLeague.substring(0, 24) || 'BGS SCOREHUB', w / 2, 82);
 
-    // Garis pemisah tipis header
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -428,7 +424,6 @@ async function drawFloatingScoreToCanvas() {
     ctx.lineTo(w - 60, 108);
     ctx.stroke();
 
-    // Helper gambar tim (Logo dalam kotak lembut + Nama Tim di bawah)
     const drawSingleTeam = (img, name, centerX) => {
       const boxSize = 136;
       const boxY = 165;
@@ -470,14 +465,12 @@ async function drawFloatingScoreToCanvas() {
     drawSingleTeam(homeImg, m.homeName, 145);
     drawSingleTeam(awayImg, m.awayName, w - 145);
 
-    // Skor Besar Sejajar dengan Logo di Tengah
     const scoreText = m.state === 'pre' ? 'VS' : `${m.homeScore} - ${m.awayScore}`;
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 76px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(scoreText, w / 2, 260);
 
-    // Pill Menit / Status di Bawah Kartu
     const pillW = 190;
     const pillH = 54;
     const pillX = w / 2 - pillW / 2;
@@ -515,7 +508,6 @@ async function drawFloatingScoreToCanvas() {
     const centerY = rowY + rowH / 2;
     const isLive = m.state === 'in';
 
-    // Kartu Baris Laga
     ctx.fillStyle = '#1a2130';
     drawRoundedRectPath(ctx, 36, rowY, w - 72, rowH, 26);
     ctx.fill();
@@ -524,7 +516,6 @@ async function drawFloatingScoreToCanvas() {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Helper logo kecil di baris
     const drawRowLogo = (img, xCenter) => {
       const size = count === 2 ? 64 : 52;
       if (img) {
@@ -540,28 +531,24 @@ async function drawFloatingScoreToCanvas() {
       }
     };
 
-    // Home Logo & Nama (Kiri)
     drawRowLogo(homeImg, 84);
     ctx.fillStyle = '#f8fafc';
     ctx.font = count === 2 ? '800 24px sans-serif' : '800 21px sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText((m.homeName || '').substring(0, 8), 124, centerY + 8);
 
-    // Skor Tengah
     const scoreText = m.state === 'pre' ? 'VS' : `${m.homeScore}-${m.awayScore}`;
     ctx.fillStyle = '#ffffff';
     ctx.font = count === 2 ? '900 38px sans-serif' : '900 32px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(scoreText, 305, centerY + 11);
 
-    // Away Nama & Logo (Kanan)
     ctx.fillStyle = '#f8fafc';
     ctx.font = count === 2 ? '800 24px sans-serif' : '800 21px sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText((m.awayName || '').substring(0, 8), 452, centerY + 8);
     drawRowLogo(awayImg, 492);
 
-    // Badge Menit di Ujung Kanan
     const badgeW = 68;
     const badgeH = 38;
     const badgeX = w - 46 - badgeW;
@@ -604,6 +591,7 @@ async function startExternalFloatingPiP() {
 }
 
 function isMatchPinnedFloat(eventId) {
+  if (!eventId) return false;
   return pinnedFloatMatches.some(m => String(m.eventId) === String(eventId));
 }
 
@@ -612,44 +600,57 @@ function savePinnedFloatMatches() {
 }
 
 function pinFloatingMatch(leagueId, eventId, leagueName) {
-  const existingIdx = pinnedFloatMatches.findIndex(m => String(m.eventId) === String(eventId));
+  const targetId = String(eventId || currentOpenModal?.eventId || currentModalMatchSnapshot?.eventId || '');
+  if (!targetId) return;
+
+  const existingIdx = pinnedFloatMatches.findIndex(m => String(m.eventId) === targetId);
   if (existingIdx !== -1) {
-    unpinFloatingMatch(eventId);
+    unpinFloatingMatch(targetId);
     showFloatingMatchToast('warning', 'Sematkan Dilepas', 'Pertandingan dihapus dari kartu mengambang.');
     return;
   }
 
   const evt = (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents))
-    ? cachedEvents.find(e => String(e.id) === String(eventId))
+    ? cachedEvents.find(e =>
+        String(e.id) === targetId ||
+        String(e.competitions?.[0]?.id) === targetId
+      )
     : null;
 
-  if (!evt) return;
-  const comp = evt.competitions?.[0];
-  const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
-  const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
+  let item = null;
 
-  const item = {
-    leagueId: evt.leagueId || leagueId || 'all',
-    eventId: String(evt.id),
-    leagueName: evt.leagueName || leagueName || 'Pertandingan',
-    homeName: home?.team?.shortDisplayName || home?.team?.displayName || 'Home',
-    awayName: away?.team?.shortDisplayName || away?.team?.displayName || 'Away',
-    homeLogo: typeof getTeamLogo === 'function' ? getTeamLogo(home?.team) : (home?.team?.logo || ''),
-    awayLogo: typeof getTeamLogo === 'function' ? getTeamLogo(away?.team) : (away?.team?.logo || ''),
-    homeScore: home?.score ?? '-',
-    awayScore: away?.score ?? '-',
-    state: evt.status?.type?.state || 'pre',
-    minuteLabel: formatFloatingMatchMinute(evt)
-  };
+  if (evt) {
+    const comp = evt.competitions?.[0];
+    const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
+    const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
+
+    item = {
+      leagueId: evt.leagueId || leagueId || 'all',
+      eventId: targetId,
+      leagueName: evt.leagueName || leagueName || 'Pertandingan',
+      homeName: home?.team?.shortDisplayName || home?.team?.displayName || 'Home',
+      awayName: away?.team?.shortDisplayName || away?.team?.displayName || 'Away',
+      homeLogo: typeof getTeamLogo === 'function' ? getTeamLogo(home?.team) : (home?.team?.logo || ''),
+      awayLogo: typeof getTeamLogo === 'function' ? getTeamLogo(away?.team) : (away?.team?.logo || ''),
+      homeScore: home?.score ?? '-',
+      awayScore: away?.score ?? '-',
+      state: evt.status?.type?.state || 'pre',
+      minuteLabel: formatFloatingMatchMinute(evt)
+    };
+  } else if (currentModalMatchSnapshot && String(currentModalMatchSnapshot.eventId) === targetId) {
+    item = { ...currentModalMatchSnapshot };
+  }
+
+  if (!item) return;
 
   if (pinnedFloatMatches.length >= MAX_PINNED_FLOAT_MATCHES) {
-    pinnedFloatMatches.shift(); // Ganti yang paling lama jika sudah 3 laga
+    pinnedFloatMatches.shift();
   }
   pinnedFloatMatches.push(item);
 
   savePinnedFloatMatches();
   renderFloatingMatchWidget();
-  updatePinButtonStateInModal(eventId);
+  updatePinButtonStateInModal(targetId);
 
   if (document.pictureInPictureElement) {
     drawFloatingScoreToCanvas();
@@ -657,7 +658,7 @@ function pinFloatingMatch(leagueId, eventId, leagueName) {
   showFloatingMatchToast(
     'warning',
     `Laga Disematkan (${pinnedFloatMatches.length}/${MAX_PINNED_FLOAT_MATCHES})`,
-    'Tekan ikon panah keluar pada kartu mini untuk mengapungkan di luar layar.'
+    'Tekan ikon PiP pada kartu mini untuk mengapungkan di luar layar.'
   );
 }
 
@@ -712,7 +713,10 @@ function syncFloatingMatchWidgetFromEvents(eventsList) {
   let updated = false;
 
   pinnedFloatMatches.forEach(m => {
-    const found = eventsList.find(e => String(e.id) === String(m.eventId));
+    const found = eventsList.find(e =>
+      String(e.id) === String(m.eventId) ||
+      String(e.competitions?.[0]?.id) === String(m.eventId)
+    );
     if (!found) return;
 
     const comp = found.competitions?.[0];
@@ -1079,7 +1083,7 @@ function selectLeagueFromModal(leagueId) {
 
 // BUKA DETAIL PERTANDINGAN
 async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) {
-  currentOpenModal = { leagueId, eventId, leagueName };
+  currentOpenModal = { leagueId, eventId: String(eventId), leagueName };
   const modal = document.getElementById('detail-modal');
   const loading = document.getElementById('modal-loading');
   const container = document.getElementById('modal-data-container');
@@ -1375,6 +1379,23 @@ function renderModalCompleteData(data, leagueId) {
   const statusDetail = header.status?.type?.shortDetail || (state === 'post' ? 'FT' : 'PRE');
   const formattedTime = formatLocalDate(header.date);
 
+  const resolvedEventId = String(currentOpenModal?.eventId || data.header?.id || header.id || '');
+  const rawLeagueName = data.header?.league?.name || leagueId || 'Pertandingan';
+
+  currentModalMatchSnapshot = {
+    leagueId: leagueId || currentOpenModal?.leagueId || 'all',
+    eventId: resolvedEventId,
+    leagueName: rawLeagueName,
+    homeName: home.team.shortDisplayName || home.team.displayName || 'Home',
+    awayName: away.team.shortDisplayName || away.team.displayName || 'Away',
+    homeLogo,
+    awayLogo,
+    homeScore: home.score ?? '-',
+    awayScore: away.score ?? '-',
+    state: state || 'pre',
+    minuteLabel: formatFloatingMatchMinute({ date: header.date, status: header.status })
+  };
+
   const gameInfo = data.gameInfo || {};
   const venue = gameInfo.venue || {};
   const liga2Detail = data.liga2Detail || {};
@@ -1513,13 +1534,13 @@ function renderModalCompleteData(data, leagueId) {
     ? formattedTime 
     : (state === 'in' ? `<span class="text-rose-400 font-bold">${header.status?.type?.shortDetail || 'LIVE'}</span>` : statusDetail);
 
-  const safeLeagueName = (data.header?.league?.name || leagueId || '').replace(/'/g, "\\'");
-  const isPinnedNow = isMatchPinnedFloat(header.id);
+  const safeLeagueName = rawLeagueName.replace(/'/g, "\\'");
+  const isPinnedNow = isMatchPinnedFloat(resolvedEventId);
 
   document.getElementById('modal-score-header').innerHTML = `
     <div class="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#1a2234] to-[#111622] p-5 shadow-xl text-white border border-white/10">
       <div class="flex justify-end gap-1.5 mb-2">
-        <button id="btn-pin-floating-match" onclick="pinFloatingMatch('${leagueId}', '${header.id}', '${safeLeagueName}')"
+        <button id="btn-pin-floating-match" onclick="pinFloatingMatch('${leagueId}', '${resolvedEventId}', '${safeLeagueName}')"
           class="px-2.5 py-1 rounded-full bg-white/[0.07] hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-400/40 text-[10px] font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 transition">
           <i class="fa-solid fa-thumbtack text-[9px] ${isPinnedNow ? 'text-amber-400' : 'text-emerald-400'}"></i>
           <span>${isPinnedNow ? `Tersemat (${pinnedFloatMatches.length}/${MAX_PINNED_FLOAT_MATCHES})` : 'Apungkan Skor'}</span>
@@ -2068,6 +2089,7 @@ function switchModalTab(tabName) {
 
 function closeModal() {
   currentOpenModal = null;
+  currentModalMatchSnapshot = null;
   document.getElementById('detail-modal').classList.add('hidden');
   checkResetZIndex();
 }
