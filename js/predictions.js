@@ -1,5 +1,5 @@
 // ==========================================
-// BGS PREDICTION SLIP & PARLAY MODULE (OBSIDIAN MATTE - NO ODDS)
+// BGS PREDICTION SLIP & PARLAY MODULE (OBSIDIAN MATTE - NO ODDS + CLICK TO MATCH DETAIL)
 // ==========================================
 
 const PREDICTION_STORAGE_KEY = 'bgs_predictions_history_v1';
@@ -52,6 +52,7 @@ function togglePredictionPick(eventId, market, pick, label) {
 
     predictionSlip.push({
       eventId: String(eventId),
+      leagueId: evt.leagueId || 'all',
       matchName: `${home} vs ${away}`,
       homeName: home,
       awayName: away,
@@ -488,8 +489,28 @@ function renderPredictionSlipContent() {
 }
 
 // ==========================================
-// 6. MODAL RIWAYAT BENAR & SALAH
+// 6. MODAL RIWAYAT BENAR & SALAH (KLIK LAGA -> DETAIL MATCH)
 // ==========================================
+function openMatchFromPredictionHistory(leagueId, eventId, leagueName) {
+  closePredictionHistoryModal();
+
+  const cachedEvt = (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents))
+    ? cachedEvents.find(e => String(e.id) === String(eventId))
+    : null;
+
+  const finalLeagueId = (leagueId && leagueId !== 'undefined' && leagueId !== 'null')
+    ? leagueId
+    : (cachedEvt?.leagueId || 'all');
+
+  const finalLeagueName = (leagueName && leagueName !== 'undefined' && leagueName !== 'null')
+    ? leagueName
+    : (cachedEvt?.leagueName || 'Pertandingan');
+
+  if (typeof openMatchDetail === 'function') {
+    openMatchDetail(finalLeagueId, eventId, finalLeagueName);
+  }
+}
+
 function openPredictionHistoryModal() {
   injectPredictionUI();
   closePredictionSlipModal();
@@ -579,13 +600,24 @@ function renderPredictionHistoryContent() {
         ? '<i class="fa-solid fa-circle-xmark text-rose-400"></i>'
         : '<i class="fa-regular fa-clock text-amber-400"></i>';
 
+      const safeLeagueId = String(leg.leagueId || 'all').replace(/'/g, "\\'");
+      const safeEventId = String(leg.eventId || '').replace(/'/g, "\\'");
+      const safeLeagueName = String(leg.leagueName || 'Pertandingan').replace(/'/g, "\\'");
+
       return `
-        <div class="flex items-center justify-between text-[11px] py-1.5 border-t border-white/[0.05] first:border-t-0">
+        <div onclick="openMatchFromPredictionHistory('${safeLeagueId}', '${safeEventId}', '${safeLeagueName}')"
+          class="flex items-center justify-between text-[11px] py-2 px-2 -mx-2 rounded-xl border-t border-white/[0.05] first:border-t-0 hover:bg-white/[0.05] active:bg-white/[0.08] cursor-pointer transition group">
           <div class="min-w-0 pr-2">
-            <div class="text-slate-300 font-semibold truncate">${leg.matchName} ${leg.finalScore ? `<span class="text-emerald-400 font-bold">(${leg.finalScore})</span>` : ''}</div>
+            <div class="text-slate-200 group-hover:text-emerald-300 font-semibold truncate flex items-center gap-1.5 transition">
+              <span class="truncate">${leg.matchName}</span>
+              ${leg.finalScore ? `<span class="text-emerald-400 font-bold shrink-0">(${leg.finalScore})</span>` : ''}
+            </div>
             <div class="text-[10px] text-slate-400">${leg.label}</div>
           </div>
-          <div class="shrink-0">${icon}</div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${icon}
+            <i class="fa-solid fa-chevron-right text-[9px] text-slate-500 group-hover:text-slate-300"></i>
+          </div>
         </div>
       `;
     }).join('');

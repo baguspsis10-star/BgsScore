@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST & FLOATING MATCH WIDGET)
+// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + FLOATING & EXTERNAL PiP MATCH WIDGET)
 
 let globalModalZIndex = 50;
 
@@ -297,10 +297,150 @@ function processFavoriteLiveNotification(evt) {
 }
 
 // ==========================================
-// WIDGET PERTANDINGAN MENGAMBANG (FLOATING MINI PILL - LOGO, SKOR, MENIT)
+// WIDGET PERTANDINGAN MENGAMBANG (IN-APP PILL + EXTERNAL PiP KELUAR WEB)
 // ==========================================
 const PINNED_FLOAT_MATCH_KEY = 'bgs_pinned_float_match_v1';
 let pinnedFloatMatch = JSON.parse(localStorage.getItem(PINNED_FLOAT_MATCH_KEY) || 'null');
+
+let pipCanvas = null;
+let pipVideo = null;
+let pipLogoCache = {};
+
+function initPiPElements() {
+  if (!pipCanvas) {
+    pipCanvas = document.createElement('canvas');
+    pipCanvas.width = 400;
+    pipCanvas.height = 150;
+  }
+
+  if (!pipVideo) {
+    pipVideo = document.createElement('video');
+    pipVideo.muted = true;
+    pipVideo.playsInline = true;
+    pipVideo.style.position = 'fixed';
+    pipVideo.style.width = '1px';
+    pipVideo.style.height = '1px';
+    pipVideo.style.opacity = '0';
+    pipVideo.style.pointerEvents = 'none';
+    document.body.appendChild(pipVideo);
+  }
+}
+
+function loadPiPLogoImage(url) {
+  return new Promise((resolve) => {
+    if (!url) return resolve(null);
+    if (pipLogoCache[url]) return resolve(pipLogoCache[url]);
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      pipLogoCache[url] = img;
+      resolve(img);
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+async function drawFloatingScoreToCanvas() {
+  if (!pinnedFloatMatch) return;
+  initPiPElements();
+
+  const ctx = pipCanvas.getContext('2d');
+  const w = pipCanvas.width;
+  const h = pipCanvas.height;
+
+  // Background Obsidian Matte
+  ctx.fillStyle = '#0f131c';
+  ctx.fillRect(0, 0, w, h);
+
+  // Border luar
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, w - 4, h - 4);
+
+  // Nama Liga
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText((pinnedFloatMatch.leagueName || 'LIVE SCORE').toUpperCase(), w / 2, 24);
+
+  // Logo & Nama Tim
+  const [homeImg, awayImg] = await Promise.all([
+    loadPiPLogoImage(pinnedFloatMatch.homeLogo),
+    loadPiPLogoImage(pinnedFloatMatch.awayLogo)
+  ]);
+
+  const drawTeam = (img, name, centerX) => {
+    if (img) {
+      ctx.drawImage(img, centerX - 24, 38, 48, 48);
+    } else {
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(centerX, 62, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText((name || 'T').substring(0, 3).toUpperCase(), centerX, 68);
+    }
+
+    ctx.fillStyle = '#f1f5f9';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText((name || '').substring(0, 12), centerX, 112);
+  };
+
+  drawTeam(homeImg, pinnedFloatMatch.homeName, 75);
+  drawTeam(awayImg, pinnedFloatMatch.awayName, w - 75);
+
+  // Skor Tengah
+  const scoreText = pinnedFloatMatch.state === 'pre'
+    ? 'VS'
+    : `${pinnedFloatMatch.homeScore} - ${pinnedFloatMatch.awayScore}`;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 32px sans-serif';
+  ctx.fillText(scoreText, w / 2, 74);
+
+  // Pill Menit / Status
+  const isLive = pinnedFloatMatch.state === 'in';
+  ctx.fillStyle = isLive ? 'rgba(244, 63, 94, 0.25)' : 'rgba(255, 255, 255, 0.1)';
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(w / 2 - 44, 92, 88, 24, 12);
+  } else {
+    ctx.rect(w / 2 - 44, 92, 88, 24);
+  }
+  ctx.fill();
+
+  ctx.fillStyle = isLive ? '#fb7185' : '#cbd5e1';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText(pinnedFloatMatch.minuteLabel || 'LIVE', w / 2, 108);
+}
+
+async function startExternalFloatingPiP() {
+  if (!pinnedFloatMatch) return;
+
+  if (!('pictureInPictureEnabled' in document)) {
+    showFloatingMatchToast('warning', 'Tidak Didukung', 'Browser ini tidak mendukung Picture-in-Picture luar layar.');
+    return;
+  }
+
+  try {
+    await drawFloatingScoreToCanvas();
+
+    if (!pipVideo.srcObject) {
+      pipVideo.srcObject = pipCanvas.captureStream(5);
+    }
+
+    await pipVideo.play();
+    if (document.pictureInPictureElement !== pipVideo) {
+      await pipVideo.requestPictureInPicture();
+    }
+  } catch (err) {
+    console.error('PiP Error:', err);
+    showFloatingMatchToast('warning', 'Gagal Mengapungkan', 'Aktifkan izin Picture-in-Picture di pengaturan browser HP.');
+  }
+}
 
 function pinFloatingMatch(leagueId, eventId, leagueName) {
   const evt = (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents))
@@ -328,13 +468,19 @@ function pinFloatingMatch(leagueId, eventId, leagueName) {
 
   localStorage.setItem(PINNED_FLOAT_MATCH_KEY, JSON.stringify(pinnedFloatMatch));
   renderFloatingMatchWidget();
-  showFloatingMatchToast('warning', 'Pertandingan Diapungkan', `${pinnedFloatMatch.homeName} vs ${pinnedFloatMatch.awayName} kini tampil mengambang.`);
+  if (document.pictureInPictureElement) {
+    drawFloatingScoreToCanvas();
+  }
+  showFloatingMatchToast('warning', 'Pertandingan Diapungkan', 'Tekan ikon panah keluar pada kartu mini agar tetap melayang saat keluar web.');
 }
 
 function unpinFloatingMatch() {
   pinnedFloatMatch = null;
   localStorage.removeItem(PINNED_FLOAT_MATCH_KEY);
   document.getElementById('bgs-floating-match-widget')?.remove();
+  if (document.pictureInPictureElement) {
+    document.exitPictureInPicture().catch(() => {});
+  }
 }
 
 function formatFloatingMatchMinute(evt) {
@@ -369,6 +515,9 @@ function syncFloatingMatchWidgetFromEvents(eventsList) {
 
   localStorage.setItem(PINNED_FLOAT_MATCH_KEY, JSON.stringify(pinnedFloatMatch));
   renderFloatingMatchWidget();
+  if (document.pictureInPictureElement) {
+    drawFloatingScoreToCanvas();
+  }
 }
 
 function renderFloatingMatchWidget() {
@@ -413,9 +562,14 @@ function renderFloatingMatchWidget() {
       </div>
     </div>
 
-    <button onclick="unpinFloatingMatch()" class="ml-0.5 w-5 h-5 rounded-full bg-white/[0.07] hover:bg-rose-500/30 text-slate-400 hover:text-rose-300 flex items-center justify-center text-[10px]" title="Tutup Laga Mengambang">
-      <i class="fa-solid fa-xmark"></i>
-    </button>
+    <div class="flex flex-col gap-1 ml-0.5">
+      <button onclick="startExternalFloatingPiP()" class="w-5 h-5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 flex items-center justify-center text-[9px]" title="Tetap Mengambang Saat Keluar Web">
+        <i class="fa-solid fa-up-right-from-square"></i>
+      </button>
+      <button onclick="unpinFloatingMatch()" class="w-5 h-5 rounded-full bg-white/[0.07] hover:bg-rose-500/30 text-slate-400 hover:text-rose-300 flex items-center justify-center text-[10px]" title="Tutup Laga Mengambang">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
   `;
 }
 
@@ -498,7 +652,6 @@ function openSettingsModal() {
   document.getElementById('snd-yellow').checked = soundSettings.yellow;
   document.getElementById('snd-red').checked = soundSettings.red;
 
-  // Pastikan opsi sakelar Notifikasi Mengambang tersedia di Pengaturan
   const modal = document.getElementById('settings-modal');
   if (modal && !document.getElementById('snd-floating-toast-row')) {
     const masterCheckbox = document.getElementById('snd-master');
@@ -1141,7 +1294,7 @@ function renderModalCompleteData(data, leagueId) {
 
   document.getElementById('modal-score-header').innerHTML = `
     <div class="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#1a2234] to-[#111622] p-5 shadow-xl text-white border border-white/10">
-      <div class="flex justify-end mb-2">
+      <div class="flex justify-end gap-1.5 mb-2">
         <button onclick="pinFloatingMatch('${leagueId}', '${header.id}', '${safeLeagueName}')"
           class="px-2.5 py-1 rounded-full bg-white/[0.07] hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-400/40 text-[10px] font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 transition">
           <i class="fa-solid fa-thumbtack text-[9px] text-emerald-400"></i>
