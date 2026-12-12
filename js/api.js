@@ -1,5 +1,5 @@
 // ==========================================
-// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA ANTI-BLOCK PHOTO LOADER)
+// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA ANTI-BLOCK & ANTI-LOGO PHOTO LOADER)
 // ==========================================
 
 // URL Backend Replit BRI Liga 1 (Fallback / Legacy Reference)
@@ -443,7 +443,7 @@ async function loadMultiTierLeagueLogo(img, leagueId, leagueName, primaryUrl) {
 }
 
 // ==========================================
-// 2. WIKIPEDIA & ESPN MULTI-TIER PLAYER PHOTO LOADER (ANTI-BLOCK)
+// 2. WIKIPEDIA & ESPN MULTI-TIER PLAYER PHOTO LOADER (ANTI-BLOCK & ANTI-LOGO)
 // ==========================================
 const wikiPhotoQueue = [];
 let activeWikiPhotoRequests = 0;
@@ -484,7 +484,7 @@ async function searchWikipediaFootballerThumb(playerName, lang = 'en') {
     ? `${playerName} pemain sepak bola`
     : `${playerName} footballer`;
 
-  const endpoint = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=3&prop=pageimages|description&piprop=thumbnail&pithumbsize=240`;
+  const endpoint = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=4&prop=pageimages|description&piprop=thumbnail&pithumbsize=240`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
@@ -500,11 +500,21 @@ async function searchWikipediaFootballerThumb(playerName, lang = 'en') {
     pages.sort((a, b) => (a.index || 99) - (b.index || 99));
 
     const footballKeywords = /football|soccer|midfielder|defender|forward|striker|goalkeeper|winger|sepak bola|pemain bola|kiper|bek|gelandang|penyerang/i;
+    const clubOrLogoKeywords = /football club|soccer club|f\.c\.|s\.c\.|national.*team|tim nasional/i;
+    const badImageKeywords = /\.svg|logo|crest|emblem|badge|flag_of|kit_|jersey|stadium|trophy/i;
+
+    const isValidPlayerPage = (p) => {
+      const src = p.thumbnail?.source || '';
+      const desc = p.description || '';
+      if (!src || badImageKeywords.test(src)) return false;
+      if (clubOrLogoKeywords.test(desc)) return false;
+      return true;
+    };
 
     const bestMatch =
-      pages.find(p => p.thumbnail?.source && footballKeywords.test(p.description || '')) ||
+      pages.find(p => isValidPlayerPage(p) && footballKeywords.test(p.description || '')) ||
       pages.find(p => {
-        if (!p.thumbnail?.source) return false;
+        if (!isValidPlayerPage(p)) return false;
         if (typeof isPlayerNameMatching === 'function') {
           return isPlayerNameMatching(playerName, p.title);
         }
@@ -567,7 +577,7 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     return;
   }
 
-  const cacheKey = `player_wiki_v2_${cleanedName.toLowerCase()}`;
+  const cacheKey = `player_wiki_v3_${cleanedName.toLowerCase()}`;
 
   // Tier 1: Cek Memory Cache & Negative Cache
   if (typeof playerPhotoCache !== 'undefined' && playerPhotoCache[cacheKey]) {
@@ -612,7 +622,7 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     }
   }
 
-  // Tier 4: Ambil dari Wikipedia (Queued & Anti-Block)
+  // Tier 4: Ambil dari Wikipedia (Queued, Anti-Block & Anti-Logo)
   const wikiUrl = await fetchWikipediaPlayerPhotoSafe(cleanedName);
   if (wikiUrl) {
     if (typeof playerPhotoCache !== 'undefined') playerPhotoCache[cacheKey] = wikiUrl;
