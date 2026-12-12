@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + FLOATING & COMPACT EXTERNAL PiP MATCH WIDGET)
+// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + COMPACT PiP MATCH WIDGET)
 
 let globalModalZIndex = 50;
 
@@ -117,6 +117,11 @@ function showFloatingMatchToast(type, subtitle, detailText = '', onClickPayload 
   const meta = FLOATING_TOAST_META[type] || FLOATING_TOAST_META.goal;
   const container = ensureFloatingToastContainer();
 
+  // Batasi maksimal 2 toast agar tidak pernah menumpuk penuh layar
+  while (container.children.length >= 2) {
+    container.firstElementChild?.remove();
+  }
+
   const toast = document.createElement('div');
   toast.className = `pointer-events-auto rounded-2xl border ${meta.accent} backdrop-blur-md p-3 shadow-2xl flex items-center gap-3 transition-all duration-300 transform -translate-y-6 opacity-0 cursor-pointer`;
 
@@ -158,7 +163,7 @@ function showFloatingMatchToast(type, subtitle, detailText = '', onClickPayload 
   setTimeout(() => {
     toast.classList.add('-translate-y-4', 'opacity-0');
     setTimeout(() => toast.remove(), 300);
-  }, 5200);
+  }, 4500);
 }
 
 // ==========================================
@@ -176,6 +181,13 @@ function isEventOrTeamFavorited(evt) {
   const homeFav = typeof isTeamFavorite === 'function' ? isTeamFavorite(homeId) : false;
   const awayFav = typeof isTeamFavorite === 'function' ? isTeamFavorite(awayId) : false;
   return matchFav || homeFav || awayFav;
+}
+
+function buildDetailEventKey(eventId, d, idx) {
+  const txt = String(d.type?.text || d.text || '').toLowerCase();
+  const clock = String(d.clock?.displayValue || idx).replace(/'/g, '').trim();
+  const pName = d.participants?.[0]?.athlete?.displayName || '';
+  return `${eventId}_det_${txt}_${clock}_${pName}`;
 }
 
 function processFavoriteLiveNotification(evt) {
@@ -199,9 +211,16 @@ function processFavoriteLiveNotification(evt) {
     leagueName: evt.leagueName || 'Pertandingan'
   };
 
+  const detailsList = evt.details || comp.details || [];
   const prev = favoriteLiveSnapshots.get(String(evt.id));
 
+  // Saat snapshot pertama kali dicatat, tandai semua event lama agar tidak muncul sekaligus
   if (!prev) {
+    if (Array.isArray(detailsList)) {
+      detailsList.forEach((d, idx) => {
+        triggeredFavoriteEventKeys.add(buildDetailEventKey(evt.id, d, idx));
+      });
+    }
     favoriteLiveSnapshots.set(String(evt.id), {
       state,
       shortDetail,
@@ -262,28 +281,26 @@ function processFavoriteLiveNotification(evt) {
     }
   }
 
-  // 6. Deteksi Event Detail (Kartu Kuning, Kartu Merah, Corner) jika tersedia di payload
-  const detailsList = evt.details || comp.details || [];
-  if (Array.isArray(detailsList)) {
+  // 6. Deteksi Event Detail Baru (hanya saat pertandingan sedang berlangsung)
+  if (state === 'in' && Array.isArray(detailsList)) {
     detailsList.forEach((d, idx) => {
-      const txt = String(d.type?.text || d.text || '').toLowerCase();
-      const clock = d.clock?.displayValue || idx;
-      const pName = d.participants?.[0]?.athlete?.displayName || '';
-      const evKey = `${evt.id}_det_${txt}_${clock}_${pName}`;
+      const evKey = buildDetailEventKey(evt.id, d, idx);
       if (triggeredFavoriteEventKeys.has(evKey)) return;
+      triggeredFavoriteEventKeys.add(evKey);
+
+      const txt = String(d.type?.text || d.text || '').toLowerCase();
+      const rawClock = String(d.clock?.displayValue || idx).replace(/'/g, '').trim();
+      const pName = d.participants?.[0]?.athlete?.displayName || '';
 
       if (txt.includes('red') || txt.includes('merah')) {
-        triggeredFavoriteEventKeys.add(evKey);
         playEventSound('red');
-        showFloatingMatchToast('red', matchTitle, `Kartu Merah ${pName ? '(' + pName + ')' : ''} • ${clock}'`, clickPayload);
+        showFloatingMatchToast('red', matchTitle, `Kartu Merah ${pName ? '(' + pName + ')' : ''} • ${rawClock}'`, clickPayload);
       } else if (txt.includes('yellow') || txt.includes('kuning')) {
-        triggeredFavoriteEventKeys.add(evKey);
         playEventSound('yellow');
-        showFloatingMatchToast('yellow', matchTitle, `Kartu Kuning ${pName ? '(' + pName + ')' : ''} • ${clock}'`, clickPayload);
+        showFloatingMatchToast('yellow', matchTitle, `Kartu Kuning ${pName ? '(' + pName + ')' : ''} • ${rawClock}'`, clickPayload);
       } else if (txt.includes('corner') || txt.includes('sudut')) {
-        triggeredFavoriteEventKeys.add(evKey);
         playEventSound('corner');
-        showFloatingMatchToast('corner', matchTitle, `Tendangan Sudut • ${clock}'`, clickPayload);
+        showFloatingMatchToast('corner', matchTitle, `Tendangan Sudut • ${rawClock}'`, clickPayload);
       }
     });
   }
@@ -309,9 +326,9 @@ let pipLogoCache = {};
 function initPiPElements() {
   if (!pipCanvas) {
     pipCanvas = document.createElement('canvas');
-    // Rasio 2.39:1 (batas terpendek/tertipis yang diizinkan PiP Android agar kompak & tidak gepeng)
-    pipCanvas.width = 478;
-    pipCanvas.height = 200;
+    // Rasio kotak ~1:1 menyesuaikan dimensi jendela PiP sistem Android/MIUI agar tidak gepeng
+    pipCanvas.width = 300;
+    pipCanvas.height = 320;
   }
 
   if (!pipVideo) {
@@ -348,36 +365,57 @@ async function drawFloatingScoreToCanvas() {
   initPiPElements();
 
   const ctx = pipCanvas.getContext('2d');
-  const w = pipCanvas.width;   // 478
-  const h = pipCanvas.height;  // 200
+  const w = pipCanvas.width;   // 300
+  const h = pipCanvas.height;  // 320
 
-  // 1. Background Obsidian Matte
+  // 1. Background gelap menyatu
   ctx.fillStyle = '#0b0e14';
   ctx.fillRect(0, 0, w, h);
 
-  // Kapsul dalam
+  // Kartu kompak di tengah
   ctx.fillStyle = '#131822';
   ctx.beginPath();
   if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(10, 10, w - 20, h - 20, 28);
+    ctx.roundRect(14, 14, w - 28, h - 28, 28);
   } else {
-    ctx.rect(10, 10, w - 20, h - 20);
+    ctx.rect(14, 14, w - 28, h - 28);
   }
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // 2. Logo & Singkatan Tim (Kiri & Kanan)
+  // 2. Status / Menit di bagian atas kartu
+  const isLive = pinnedFloatMatch.state === 'in';
+  const pillW = 86;
+  const pillH = 26;
+  const pillX = w / 2 - pillW / 2;
+  const pillY = 34;
+
+  ctx.fillStyle = isLive ? 'rgba(244, 63, 94, 0.22)' : 'rgba(255, 255, 255, 0.08)';
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(pillX, pillY, pillW, pillH, 13);
+  } else {
+    ctx.rect(pillX, pillY, pillW, pillH);
+  }
+  ctx.fill();
+
+  ctx.fillStyle = isLive ? '#fb7185' : '#cbd5e1';
+  ctx.font = '800 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(pinnedFloatMatch.minuteLabel || 'LIVE', w / 2, pillY + 18);
+
+  // 3. Logo & Nama Tim (Kiri & Kanan, Proporsi 1:1)
   const [homeImg, awayImg] = await Promise.all([
     loadPiPLogoImage(pinnedFloatMatch.homeLogo),
     loadPiPLogoImage(pinnedFloatMatch.awayLogo)
   ]);
 
-  const drawCompactTeam = (img, name, centerX) => {
-    const logoSize = 54;
-    const logoY = 44;
+  const drawSquareTeam = (img, name, centerX) => {
+    const logoSize = 56;
+    const logoY = 86;
 
     if (img) {
       const ratio = Math.min(logoSize / (img.width || logoSize), logoSize / (img.height || logoSize));
@@ -392,43 +430,23 @@ async function drawFloatingScoreToCanvas() {
     }
 
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '800 17px sans-serif';
+    ctx.font = '700 14px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText((name || '').substring(0, 10), centerX, 134);
+    ctx.fillText((name || '').substring(0, 10), centerX, 168);
   };
 
-  drawCompactTeam(homeImg, pinnedFloatMatch.homeName, 84);
-  drawCompactTeam(awayImg, pinnedFloatMatch.awayName, w - 84);
+  drawSquareTeam(homeImg, pinnedFloatMatch.homeName, 68);
+  drawSquareTeam(awayImg, pinnedFloatMatch.awayName, w - 68);
 
-  // 3. Skor Besar di Tengah
+  // 4. Skor Besar di Bawah / Tengah
   const scoreText = pinnedFloatMatch.state === 'pre'
     ? 'VS'
     : `${pinnedFloatMatch.homeScore} - ${pinnedFloatMatch.awayScore}`;
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 48px sans-serif';
+  ctx.font = '900 42px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(scoreText, w / 2, 92);
-
-  // 4. Pill Menit di Bawah Skor
-  const isLive = pinnedFloatMatch.state === 'in';
-  const pillW = 96;
-  const pillH = 30;
-  const pillX = w / 2 - pillW / 2;
-  const pillY = 114;
-
-  ctx.fillStyle = isLive ? 'rgba(244, 63, 94, 0.25)' : 'rgba(255, 255, 255, 0.08)';
-  ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(pillX, pillY, pillW, pillH, 15);
-  } else {
-    ctx.rect(pillX, pillY, pillW, pillH);
-  }
-  ctx.fill();
-
-  ctx.fillStyle = isLive ? '#fb7185' : '#cbd5e1';
-  ctx.font = '800 15px sans-serif';
-  ctx.fillText(pinnedFloatMatch.minuteLabel || 'LIVE', w / 2, pillY + 21);
+  ctx.fillText(scoreText, w / 2, 245);
 }
 
 async function startExternalFloatingPiP() {
@@ -1256,7 +1274,7 @@ function renderModalCompleteData(data, leagueId) {
       if (typeText.includes('missed penalty') || typeText.includes('penalty miss') || (typeText.includes('penalty') && typeText.includes('miss'))) {
         registerPlayerEvent(p1, 'penMiss');
       } else if ((typeText.includes('goal') || typeText.includes('gol')) && !isDisallowed) {
-        const clock = item.clock?.displayValue || item.time || '0';
+        const clock = String(item.clock?.displayValue || item.time || '0').replace(/'/g, '').trim();
         const scorer = item.participants?.[0]?.athlete?.displayName || item.text || 'Goal';
         const isHome = item.team?.id ? String(item.team.id) === String(home.team.id) : true;
         const isOG = typeText.includes('own goal') || typeText.includes('og');
