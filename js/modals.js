@@ -1048,7 +1048,7 @@ function renderModalCompleteData(data, leagueId) {
         return `
           <div class="flex items-center justify-around w-full px-0.5 z-10 my-1 gap-0.5">
             ${players.map(p => {
-              const pId = p.athlete?.id;
+              const pId = p.athlete?.id || '';
               const pFullName = p.athlete?.fullName || p.athlete?.displayName || p.athlete?.shortName || 'Pemain';
               const pMultiLine = formatMultiLineName(pFullName);
               const jersey = p.jersey || '?';
@@ -1058,7 +1058,7 @@ function renderModalCompleteData(data, leagueId) {
                 <div class="flex flex-col items-center group relative cursor-pointer flex-1 min-w-0 max-w-[70px] sm:max-w-[85px]">
                   <div class="relative shrink-0">
                     <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 ${borderColor} bg-[#0e121b] overflow-hidden flex items-center justify-center">
-                      <img src="${PLAIN_PERSON_HEADSHOT}" loading="lazy" class="w-full h-full object-cover" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
+                      <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" class="w-full h-full object-cover" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
                     </div>
                     <span class="absolute -top-1 -right-1 bg-[#0b0e14] text-white font-black text-[8px] sm:text-[9px] px-1 py-0.2 rounded-full z-10">#${jersey}</span>${badgeHtml}
                   </div>
@@ -1076,7 +1076,7 @@ function renderModalCompleteData(data, leagueId) {
 
         const renderSubItem = (p) => {
           if (!p) return `<div class="flex-1"></div>`;
-          const pId = p.athlete?.id;
+          const pId = p.athlete?.id || '';
           const pFullName = p.athlete?.fullName || p.athlete?.displayName || 'Pemain';
           const pMultiLine = formatMultiLineName(pFullName);
           const jersey = p.jersey || '?';
@@ -1086,7 +1086,7 @@ function renderModalCompleteData(data, leagueId) {
             <div class="flex items-center gap-2 py-1.5 px-0.5 min-w-0 flex-1">
               <div class="relative shrink-0">
                 <div class="w-8 h-8 rounded-full bg-[#0e121b] overflow-hidden border border-white/10 flex items-center justify-center">
-                  <img src="${PLAIN_PERSON_HEADSHOT}" loading="lazy" class="w-full h-full object-cover" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
+                  <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" class="w-full h-full object-cover" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
                 </div>
                 ${badgeHtml}
               </div>

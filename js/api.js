@@ -1,46 +1,12 @@
 // ==========================================
-// API & NETWORK DATA FETCHING MODULE (ESPN API + REPLIT LIGA 1 + AVATAR CIRCLE FALLBACK)
+// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA ANTI-BLOCK PHOTO LOADER)
 // ==========================================
 
-// URL Backend Replit BRI Liga 1
+// URL Backend Replit BRI Liga 1 (Fallback / Legacy Reference)
 const REPLIT_LIGA1_URL = 'https://node-express-app--bgsdesign22.replit.app/api/Liga1';
 const REPLIT_LIGA1_FINISHED_URL = 'https://node-express-app--bgsdesign22.replit.app/api/liga1/finished';
 const REPLIT_LIGA1_STANDINGS_URL = 'https://node-express-app--bgsdesign22.replit.app/api/liga1/standings';
 
-// ESPN mengirim beberapa pertandingan pada endpoint "all" hanya dengan
-// numeric league ID di UID. Simpan alias yang sudah diketahui agar nama
-// kompetisi tetap konsisten dengan halaman detail pertandingan.
-const ESPN_LEAGUE_ID_ALIASES = {
-  '2395': 'uefa.nations',
-  '8315': 'caf.nations_qual',
-  '8312': {
-    id: 'chi.copa_chi',
-    name: 'Copa Chile'
-  },
-  '3928': {
-    id: 'gua.1',
-    name: 'Guatemalan Liga Nacional'
-  },
-  '23107': {
-    id: 'global.gulf_cup',
-    name: 'Arabian Gulf Cup'
-  }
-};
-
-function isCompetitionStageLabel(value) {
-  const normalized = String(value || '')
-    .toLowerCase()
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  return /^(group stage|regular season|round(?: [a-z0-9]+)?|quarterfinals?|semifinals?|finals?|playoffs?)$/.test(
-    normalized
-  );
-}
-
-// Pemetaan klub Liga 1 ke ID logo API-Football.
-// Backend Replit saat ini mengirim nama klub dan skor, belum mengirim URL logo.
 const LIGA1_TEAM_LOGO_IDS = {
   'PERSIK KEDIRI': '4241',
   'MADURA UNITED FC': '2444',
@@ -91,14 +57,6 @@ function getLiga1TeamLogo(teamName, providedLogo = '') {
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(teamName || 'Team')}&background=15803d&color=fff&bold=true&rounded=true`;
 }
 
-// Mengambil klasemen khusus BRI Liga 1 dari API Replit.
-// Response API:
-// [
-//   {
-//     position, team, played, won, drawn, lost,
-//     goalsFor, goalsAgainst, goalDifference, points, form
-//   }
-// ]
 async function fetchLiga1Standings() {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 5000);
@@ -140,9 +98,6 @@ async function fetchLiga1Standings() {
   }
 }
 
-// Normalisasi tanggal API Liga 1 dan filter aplikasi menjadi YYYYMMDD.
-// API Liga 1 mengirim tanggal seperti "2026-10-09",
-// sedangkan date strip aplikasi menggunakan "20261009".
 function normalizeLiga1DateKey(dateValue) {
   const value = String(dateValue || '');
   const match = value.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
@@ -312,7 +267,6 @@ async function fetchLiga1MatchesFromEndpoint(
   }
 }
 
-// Jadwal Liga 1 yang belum selesai / akan datang
 async function fetchLigaIndonesiaData(dateFilter = '') {
   return fetchLiga1MatchesFromEndpoint(
     REPLIT_LIGA1_URL,
@@ -321,7 +275,6 @@ async function fetchLigaIndonesiaData(dateFilter = '') {
   );
 }
 
-// Pertandingan Liga 1 yang sudah selesai
 async function fetchLigaIndonesiaFinishedData(dateFilter = '') {
   return fetchLiga1MatchesFromEndpoint(
     REPLIT_LIGA1_FINISHED_URL,
@@ -369,43 +322,17 @@ async function fetchMatchesByLeagueOrAll(leagueId, dateStr) {
 
     return (data.events || []).map(evt => {
       const comp = evt.competitions?.[0];
+      
+      let extractedSlug = evt.league?.slug || comp?.league?.slug || evt.season?.slug || rootLeague?.slug;
+      
+      if (!extractedSlug && evt.uid) {
+        const uidMatch = evt.uid.match(/~l:([^~]+)/);
+        if (uidMatch) extractedSlug = uidMatch[1];
+      }
 
-      const uidLeagueId = evt.uid?.match(/~l:([^~]+)/)?.[1] || '';
-      const leagueAlias = ESPN_LEAGUE_ID_ALIASES[uidLeagueId];
-      const aliasedLeagueId =
-        typeof leagueAlias === 'string'
-          ? leagueAlias
-          : leagueAlias?.id || '';
-      const aliasedLeagueName =
-        typeof leagueAlias === 'object'
-          ? leagueAlias.name || ''
-          : '';
-      const slugCandidates = [
-        aliasedLeagueId,
-        slug !== 'all' ? slug : '',
-        evt.league?.slug,
-        comp?.league?.slug,
-        rootLeague?.slug,
-        evt.season?.slug
-      ].filter(Boolean);
+      let rawName = evt.league?.name || comp?.league?.name || evt.season?.name || rootLeague?.name || evt.leagueName;
 
-      const extractedSlug =
-        slugCandidates.find(value => !isCompetitionStageLabel(value)) ||
-        slugCandidates[0] ||
-        '';
-
-      const nameCandidates = [
-        aliasedLeagueName,
-        evt.league?.name,
-        comp?.league?.name,
-        rootLeague?.name,
-        evt.season?.name,
-        evt.leagueName
-      ].filter(value => value && !isCompetitionStageLabel(value));
-
-      let rawName = nameCandidates[0] || '';
-
-      if (!rawName && extractedSlug && !isCompetitionStageLabel(extractedSlug)) {
+      if (!rawName && extractedSlug) {
         rawName = extractedSlug
           .split(/[.-]/)
           .map(word => word.charAt(0).toUpperCase() + word.slice(1))
@@ -477,26 +404,34 @@ async function fetchBatchLeagues(leaguesList, getDateStrFn) {
 
 // 1. ESPN League Logo Loader
 async function loadMultiTierLeagueLogo(img, leagueId, leagueName, primaryUrl) {
-  if (!leagueName || dataSaverMode || img.dataset.logoProcessed === 'true') return;
+  if (!leagueName || (typeof dataSaverMode !== 'undefined' && dataSaverMode) || img.dataset.logoProcessed === 'true') return;
   img.dataset.logoProcessed = 'true';
 
   const cacheKey = `league_logo_${leagueId}`;
 
-  if (leagueLogoCache[cacheKey]) {
+  if (typeof leagueLogoCache !== 'undefined' && leagueLogoCache[cacheKey]) {
     img.src = leagueLogoCache[cacheKey];
     return;
   }
 
-  const dbCached = await getPhotoFromCache(cacheKey);
-  if (dbCached) {
-    leagueLogoCache[cacheKey] = dbCached;
-    img.src = dbCached;
-    return;
-  }
+  try {
+    if (typeof getPhotoFromCache === 'function') {
+      const dbCached = await getPhotoFromCache(cacheKey);
+      if (dbCached) {
+        if (typeof leagueLogoCache !== 'undefined') leagueLogoCache[cacheKey] = dbCached;
+        img.src = dbCached;
+        return;
+      }
+    }
+  } catch (e) {}
 
   if (primaryUrl) {
-    leagueLogoCache[cacheKey] = primaryUrl;
-    await savePhotoToCache(cacheKey, primaryUrl);
+    if (typeof leagueLogoCache !== 'undefined') leagueLogoCache[cacheKey] = primaryUrl;
+    try {
+      if (typeof savePhotoToCache === 'function') {
+        await savePhotoToCache(cacheKey, primaryUrl);
+      }
+    } catch (e) {}
     img.src = primaryUrl;
     img.onerror = () => {
       img.src = generateUnlicensedLeagueBadge(leagueId, leagueName);
@@ -507,53 +442,199 @@ async function loadMultiTierLeagueLogo(img, leagueId, leagueName, primaryUrl) {
   img.src = generateUnlicensedLeagueBadge(leagueId, leagueName);
 }
 
-// 2. ESPN Player Photo Loader
+// ==========================================
+// 2. WIKIPEDIA & ESPN MULTI-TIER PLAYER PHOTO LOADER (ANTI-BLOCK)
+// ==========================================
+const wikiPhotoQueue = [];
+let activeWikiPhotoRequests = 0;
+const MAX_CONCURRENT_WIKI_PHOTO = 2;
+const WIKI_PHOTO_DELAY_MS = 160;
+const failedPlayerPhotoCache = new Set();
+
+function enqueueWikiPhotoTask(taskFn) {
+  return new Promise((resolve) => {
+    wikiPhotoQueue.push({ taskFn, resolve });
+    processWikiPhotoQueue();
+  });
+}
+
+async function processWikiPhotoQueue() {
+  if (activeWikiPhotoRequests >= MAX_CONCURRENT_WIKI_PHOTO || wikiPhotoQueue.length === 0) {
+    return;
+  }
+
+  activeWikiPhotoRequests++;
+  const { taskFn, resolve } = wikiPhotoQueue.shift();
+
+  try {
+    const result = await taskFn();
+    resolve(result);
+  } catch (err) {
+    resolve(null);
+  } finally {
+    setTimeout(() => {
+      activeWikiPhotoRequests--;
+      processWikiPhotoQueue();
+    }, WIKI_PHOTO_DELAY_MS);
+  }
+}
+
+async function searchWikipediaFootballerThumb(playerName, lang = 'en') {
+  const query = lang === 'id'
+    ? `${playerName} pemain sepak bola`
+    : `${playerName} footballer`;
+
+  const endpoint = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=3&prop=pageimages|description&piprop=thumbnail&pithumbsize=240`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const res = await fetch(endpoint, { signal: controller.signal });
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const pages = Object.values(data?.query?.pages || {});
+    if (pages.length === 0) return null;
+
+    pages.sort((a, b) => (a.index || 99) - (b.index || 99));
+
+    const footballKeywords = /football|soccer|midfielder|defender|forward|striker|goalkeeper|winger|sepak bola|pemain bola|kiper|bek|gelandang|penyerang/i;
+
+    const bestMatch =
+      pages.find(p => p.thumbnail?.source && footballKeywords.test(p.description || '')) ||
+      pages.find(p => {
+        if (!p.thumbnail?.source) return false;
+        if (typeof isPlayerNameMatching === 'function') {
+          return isPlayerNameMatching(playerName, p.title);
+        }
+        return String(p.title || '').toLowerCase().includes(playerName.toLowerCase());
+      });
+
+    return bestMatch?.thumbnail?.source || null;
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchWikipediaPlayerPhotoSafe(cleanedName) {
+  return enqueueWikiPhotoTask(async () => {
+    let thumbUrl = await searchWikipediaFootballerThumb(cleanedName, 'en');
+    if (!thumbUrl) {
+      thumbUrl = await searchWikipediaFootballerThumb(cleanedName, 'id');
+    }
+    return thumbUrl;
+  });
+}
+
+function applySafePlayerImage(img, url, fallbackName) {
+  img.referrerPolicy = 'no-referrer';
+  img.onerror = () => showPlayerCircleFallback(img, fallbackName);
+  img.src = url;
+}
+
+async function safeGetPhotoCache(key) {
+  try {
+    if (typeof getPhotoFromCache === 'function') {
+      return await getPhotoFromCache(key);
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function safeSavePhotoCache(key, val) {
+  try {
+    if (typeof savePhotoToCache === 'function') {
+      await savePhotoToCache(key, val);
+    }
+  } catch (e) {}
+}
+
+// Multi-Tier Player Photo Loader (Memory -> IndexedDB -> ESPN -> Wikipedia Anti-Block -> Avatar)
 async function loadMultiTierPlayerPhoto(img, pId, pName) {
-  if (!pName || dataSaverMode || img.dataset.photoProcessed === 'true') return;
+  if (!pName || (typeof dataSaverMode !== 'undefined' && dataSaverMode) || img.dataset.photoProcessed === 'true') return;
   img.dataset.photoProcessed = 'true';
+  img.referrerPolicy = 'no-referrer';
 
-  const cleanedName = typeof cleanPlayerName === 'function' ? cleanPlayerName(pName) : pName.trim();
+  const cleanedName = typeof cleanPlayerName === 'function'
+    ? cleanPlayerName(pName)
+    : String(pName).trim();
 
-  if (playerPhotoCache[cleanedName]) {
-    img.src = playerPhotoCache[cleanedName];
+  if (!cleanedName || cleanedName.toLowerCase() === 'pemain') {
+    showPlayerCircleFallback(img, 'P');
     return;
   }
 
-  const dbCached = await getPhotoFromCache(cleanedName);
-  if (dbCached) {
-    playerPhotoCache[cleanedName] = dbCached;
-    img.src = dbCached;
+  const cacheKey = `player_wiki_v2_${cleanedName.toLowerCase()}`;
+
+  // Tier 1: Cek Memory Cache & Negative Cache
+  if (typeof playerPhotoCache !== 'undefined' && playerPhotoCache[cacheKey]) {
+    applySafePlayerImage(img, playerPhotoCache[cacheKey], cleanedName);
     return;
   }
-
-  const espnUrl = pId 
-    ? `https://a.espncdn.com/i/headshots/soccer/players/full/${pId}.png` 
-    : null;
-
-  if (espnUrl) {
-    const testImg = new Image();
-    testImg.src = espnUrl;
-    testImg.onload = async () => {
-      img.src = espnUrl;
-      playerPhotoCache[cleanedName] = espnUrl;
-      await savePhotoToCache(cleanedName, espnUrl);
-    };
-    testImg.onerror = () => {
-      showPlayerCircleFallback(img, cleanedName);
-    };
-  } else {
+  if (failedPlayerPhotoCache.has(cacheKey)) {
     showPlayerCircleFallback(img, cleanedName);
+    return;
   }
+
+  // Tier 2: Cek IndexedDB Cache
+  const dbCached = await safeGetPhotoCache(cacheKey);
+  if (dbCached) {
+    if (dbCached === 'NONE') {
+      failedPlayerPhotoCache.add(cacheKey);
+      showPlayerCircleFallback(img, cleanedName);
+    } else {
+      if (typeof playerPhotoCache !== 'undefined') playerPhotoCache[cacheKey] = dbCached;
+      applySafePlayerImage(img, dbCached, cleanedName);
+    }
+    return;
+  }
+
+  // Tier 3: Coba ESPN Headshot (hanya jika pId berupa angka ID resmi ESPN)
+  const isNumericEspnId = /^\d+$/.test(String(pId || '').trim());
+  if (isNumericEspnId) {
+    const espnUrl = `https://a.espncdn.com/i/headshots/soccer/players/full/${pId}.png`;
+    const espnLoaded = await new Promise((resolve) => {
+      const testImg = new Image();
+      testImg.referrerPolicy = 'no-referrer';
+      testImg.onload = () => resolve(true);
+      testImg.onerror = () => resolve(false);
+      testImg.src = espnUrl;
+    });
+
+    if (espnLoaded) {
+      if (typeof playerPhotoCache !== 'undefined') playerPhotoCache[cacheKey] = espnUrl;
+      await safeSavePhotoCache(cacheKey, espnUrl);
+      applySafePlayerImage(img, espnUrl, cleanedName);
+      return;
+    }
+  }
+
+  // Tier 4: Ambil dari Wikipedia (Queued & Anti-Block)
+  const wikiUrl = await fetchWikipediaPlayerPhotoSafe(cleanedName);
+  if (wikiUrl) {
+    if (typeof playerPhotoCache !== 'undefined') playerPhotoCache[cacheKey] = wikiUrl;
+    await safeSavePhotoCache(cacheKey, wikiUrl);
+    applySafePlayerImage(img, wikiUrl, cleanedName);
+    return;
+  }
+
+  // Tier 5: Simpan cache 'NONE' agar tidak spam request ulang & tampilkan inisial
+  failedPlayerPhotoCache.add(cacheKey);
+  await safeSavePhotoCache(cacheKey, 'NONE');
+  showPlayerCircleFallback(img, cleanedName);
 }
 
 // Fallback Lingkaran Avatar Bulat
 function showPlayerCircleFallback(img, pName) {
   img.onerror = null;
-  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(pName)}&background=22c55e&color=ffffff&bold=true&rounded=true&size=128`;
+  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(pName || 'P')}&background=15803d&color=ffffff&bold=true&rounded=true&size=128`;
   img.src = avatarUrl;
 }
 
-// 3. Fetch Detail / Summary Pertandingan (ESPN API)
+// 3. Fetch Detail / Summary Pertandingan (ESPN API + Liga 1/2)
 async function fetchMatchSummary(leagueId, eventId) {
   if (!leagueId || !eventId) {
     console.error("League ID atau Event ID tidak valid:", { leagueId, eventId });
@@ -564,7 +645,7 @@ async function fetchMatchSummary(leagueId, eventId) {
     const cachedEvent = Array.isArray(cachedEvents)
       ? cachedEvents.find(event => String(event.id) === String(eventId))
       : null;
-    return fetchLiga1MatchDetailSummary(cachedEvent, 'BRI SUPER LEAGUE 2026-27');
+    return fetchLiga1MatchDetailSummary(cachedEvent, 'BRI SUPER LEAGUE 2026-27', eventId);
   }
 
   if (isLiga2LeagueId(leagueId)) {
@@ -585,7 +666,7 @@ async function fetchMatchSummary(leagueId, eventId) {
   }
 }
 
-// 4. Fetch All Matches (Memisahkan Sumber Replit Liga 1 & ESPN)
+// 4. Fetch All Matches
 async function fetchAllMatches() {
   const container = document.getElementById('matches-container');
 
@@ -593,7 +674,6 @@ async function fetchAllMatches() {
     const targetDate = selectedDateFilter || getFormattedDate(new Date());
     let allEvents = [];
 
-    // Jika filter khusus Liga 1 -> Ambil murni dari Replit
     if (isLiga2LeagueId(selectedLeague)) {
       allEvents = await fetchLiga2EventsForDate(targetDate);
     }
@@ -612,7 +692,6 @@ async function fetchAllMatches() {
         ...upcomingEvents
       ];
     } 
-    // Jika filter 'Semua Liga' -> Ambil ESPN + Replit Liga 1 secara paralel
     else if (selectedLeague === 'all') {
       const [
         espnEvents,
@@ -633,7 +712,6 @@ async function fetchAllMatches() {
         ...espnEvents
       ];
     } 
-    // Jika filter liga asing (EPL, La Liga, UCL, dll.) -> Murni 100% dari ESPN
     else {
       const targets = LEAGUES.filter(l => l.id === selectedLeague);
       allEvents = await fetchBatchLeagues(targets, () => targetDate);
@@ -709,7 +787,7 @@ async function fetchLiveMatchesStructured() {
     const finishedSec = document.createElement('div');
     finishedSec.className = 'space-y-2.5';
     finishedSec.innerHTML = `
-      <button onclick="toggleFinishedInLiveView()" class="w-full bg-[#180d30] border border-white/10 p-3 rounded-xl flex items-center justify-between text-xs text-emerald-400 font-bold hover:bg-[#231344] transition shadow-lg">
+      <button onclick="toggleFinishedInLiveView()" class="w-full bg-[#131822] border border-white/[0.07] p-3 rounded-xl flex items-center justify-between text-xs text-emerald-400 font-bold hover:bg-[#1a2130] transition shadow-lg">
         <span class="flex items-center gap-2">
           <i class="fa-solid fa-circle-check text-emerald-400"></i> Pertandingan Selesai (24 Jam Terakhir) (${finishedEvents.length})
         </span>
@@ -723,7 +801,7 @@ async function fetchLiveMatchesStructured() {
     const liveSec = document.createElement('div');
     liveSec.className = 'space-y-2.5';
     liveSec.innerHTML = `
-      <div class="flex items-center justify-between pb-1 border-b border-white/10 text-slate-300">
+      <div class="flex items-center justify-between pb-1 border-b border-white/[0.07] text-slate-300">
         <span class="text-xs font-bold text-red-400 uppercase tracking-wider flex items-center gap-1.5">
           <span class="flex h-2 w-2 relative">
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
@@ -741,7 +819,7 @@ async function fetchLiveMatchesStructured() {
     const upcomingSec = document.createElement('div');
     upcomingSec.className = 'space-y-2.5';
     upcomingSec.innerHTML = `
-      <button onclick="toggleUpcomingInLiveView()" class="w-full bg-[#180d30] border border-white/10 p-3 rounded-xl flex items-center justify-between text-xs text-blue-400 font-bold hover:bg-[#231344] transition shadow-lg">
+      <button onclick="toggleUpcomingInLiveView()" class="w-full bg-[#131822] border border-white/[0.07] p-3 rounded-xl flex items-center justify-between text-xs text-blue-400 font-bold hover:bg-[#1a2130] transition shadow-lg">
         <span class="flex items-center gap-2">
           <i class="fa-regular fa-calendar-days text-blue-400"></i> Pertandingan Mendatang (12 Jam Ke Depan) (${upcomingEvents.length})
         </span>
@@ -765,7 +843,7 @@ async function fetchFavoritedMatchesStructured() {
 
   if (favoriteMatches.length === 0 && favoriteTeams.length === 0) {
     container.innerHTML = `
-      <div class="text-center py-12 px-4 text-slate-400 bg-[#180d30] border border-white/10 rounded-2xl">
+      <div class="text-center py-12 px-4 text-slate-400 bg-[#131822] border border-white/[0.07] rounded-2xl">
         <i class="fa-solid fa-star text-3xl text-amber-500/40 mb-3 block"></i>
         <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider mb-1">Belum Ada Favorit</h3>
         <p class="text-[11px] text-slate-400">Tekan ikon bintang <i class="fa-regular fa-star text-amber-400"></i> pada pertandingan atau klub untuk menampilkannya di sini.</p>
@@ -795,11 +873,11 @@ async function fetchFavoritedMatchesStructured() {
     const favEvents = Array.from(eventMap.values())
       .filter(evt => !isExcludedNcaamatch(evt))
       .filter(evt => {
-      const comp = evt.competitions?.[0];
-      const homeId = comp?.competitors?.find(c => c.homeAway === 'home')?.team?.id;
-      const awayId = comp?.competitors?.find(c => c.homeAway === 'away')?.team?.id;
+        const comp = evt.competitions?.[0];
+        const homeId = comp?.competitors?.find(c => c.homeAway === 'home')?.team?.id;
+        const awayId = comp?.competitors?.find(c => c.homeAway === 'away')?.team?.id;
 
-      return isFavorite(evt.id) || isTeamFavorite(homeId) || isTeamFavorite(awayId);
+        return isFavorite(evt.id) || isTeamFavorite(homeId) || isTeamFavorite(awayId);
       });
 
     cachedEvents = favEvents;
@@ -813,7 +891,7 @@ async function fetchFavoritedMatchesStructured() {
 
     if (finishedEvents.length === 0 && liveEvents.length === 0 && upcomingEvents.length === 0) {
       container.innerHTML = `
-        <div class="text-center py-10 text-slate-400 bg-[#180d30] border border-white/10 rounded-2xl text-xs">
+        <div class="text-center py-10 text-slate-400 bg-[#131822] border border-white/[0.07] rounded-2xl text-xs">
           <i class="fa-solid fa-calendar-xmark text-2xl mb-2 block text-slate-500"></i>
           Tidak ada jadwal pertandingan untuk klub/pertandingan favorit Anda minggu ini.
         </div>
@@ -845,7 +923,7 @@ async function fetchFavoritedMatchesStructured() {
       const finishedSec = document.createElement('div');
       finishedSec.className = 'space-y-2.5 mb-4';
       finishedSec.innerHTML = `
-        <button onclick="toggleFinishedInFavView()" class="w-full bg-[#180d30] border border-emerald-500/80 p-3 rounded-xl flex items-center justify-between text-xs text-emerald-400 font-bold hover:bg-[#231344] transition shadow-lg">
+        <button onclick="toggleFinishedInFavView()" class="w-full bg-[#131822] border border-emerald-500/50 p-3 rounded-xl flex items-center justify-between text-xs text-emerald-400 font-bold hover:bg-[#1a2130] transition shadow-lg">
           <span class="flex items-center gap-2">
             <i class="fa-solid fa-circle-check text-emerald-400"></i> Pertandingan Selesai (${finishedEvents.length})
           </span>
@@ -860,9 +938,9 @@ async function fetchFavoritedMatchesStructured() {
     if (upcomingEvents.length > 0) {
       showUpcomingInFav = true;
       const upcomingSec = document.createElement('div');
-      upcomingSec.className = 'space-y-2.5 pt-2 border-t border-white/10';
+      upcomingSec.className = 'space-y-2.5 pt-2 border-t border-white/[0.07]';
       upcomingSec.innerHTML = `
-        <button onclick="toggleUpcomingInFavView()" class="w-full bg-[#180d30] border border-white/10 p-3 rounded-xl flex items-center justify-between text-xs text-blue-400 font-bold hover:bg-[#231344] transition shadow-lg">
+        <button onclick="toggleUpcomingInFavView()" class="w-full bg-[#131822] border border-white/[0.07] p-3 rounded-xl flex items-center justify-between text-xs text-blue-400 font-bold hover:bg-[#1a2130] transition shadow-lg">
           <span class="flex items-center gap-2">
             <i class="fa-regular fa-calendar-days text-blue-400"></i> Pertandingan Mendatang (${upcomingEvents.length})
           </span>
@@ -950,11 +1028,11 @@ async function fetchFormAndH2H(leagueId, homeTeamId, awayTeamId, homeName, awayN
               const matchDate = formatLocalDate(m.date);
 
               return `
-                <div class="bg-[#180d30] p-2.5 rounded-xl border border-white/10 flex items-center justify-between text-xs">
+                <div class="bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] flex items-center justify-between text-xs">
                   <span class="text-[9px] text-slate-400 w-1/3">${matchDate}</span>
                   <div class="flex items-center justify-center gap-1.5 w-2/3">
                     <span class="font-semibold text-slate-200 text-right truncate w-5/12">${hTeam?.team?.shortDisplayName || ''}</span>
-                    <span class="font-bold bg-white/10 px-1.5 py-0.5 rounded text-emerald-400 text-[11px]">${hTeam?.score || '0'} -${aTeam?.score || '0'}</span>
+                    <span class="font-bold bg-white/10 px-1.5 py-0.5 rounded text-emerald-400 text-[11px]">${hTeam?.score || '0'} - ${aTeam?.score || '0'}</span>
                     <span class="font-semibold text-slate-200 text-left truncate w-5/12">${aTeam?.team?.shortDisplayName || ''}</span>
                   </div>
                 </div>
@@ -965,7 +1043,7 @@ async function fetchFormAndH2H(leagueId, homeTeamId, awayTeamId, homeName, awayN
       `;
     } else {
       h2hHtml = `
-        <div class="text-center py-4 text-slate-400 bg-[#180d30] rounded-xl border border-white/10 text-xs">
+        <div class="text-center py-4 text-slate-400 bg-[#131822] rounded-xl border border-white/[0.07] text-xs">
           Data H2H langsung tidak tersedia.
         </div>
       `;
