@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + MULTI-MATCH COMPACT PiP WIDGET)
+// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE)
 
 let globalModalZIndex = 50;
 
@@ -312,6 +312,7 @@ const PINNED_FLOAT_MATCHES_KEY = 'bgs_pinned_float_matches_v2';
 const MAX_PINNED_FLOAT_MATCHES = 3;
 
 let currentModalMatchSnapshot = null;
+let currentPosterMatchData = null;
 
 let pinnedFloatMatches = (() => {
   try {
@@ -863,6 +864,392 @@ function makeElementDraggable(el) {
 document.addEventListener('DOMContentLoaded', () => {
   if (pinnedFloatMatches.length) renderFloatingMatchWidget();
 });
+
+// ==========================================
+// GENERATOR POSTER SKOR GAMBAR (PNG HD + SHARE)
+// ==========================================
+let latestPosterBlob = null;
+let latestPosterFilename = 'bgs-scorehub-match.png';
+
+async function shareMatchPosterImage() {
+  if (!currentPosterMatchData) {
+    showFloatingMatchToast('warning', 'Data Belum Siap', 'Tunggu detail pertandingan selesai dimuat.');
+    return;
+  }
+
+  const btn = document.getElementById('btn-share-poster-match');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-[9px] text-sky-400"></i><span>Membuat...</span>`;
+  }
+
+  try {
+    const info = currentPosterMatchData;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+
+    // 1. Background Obsidian Matte Gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+    bgGrad.addColorStop(0, '#090d16');
+    bgGrad.addColorStop(0.5, '#0f1624');
+    bgGrad.addColorStop(1, '#080b12');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle Accent Glow Top
+    const glowGrad = ctx.createRadialGradient(w / 2, 260, 40, w / 2, 260, 520);
+    glowGrad.addColorStop(0, 'rgba(16, 185, 129, 0.14)');
+    glowGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(0, 0, w, 800);
+
+    // Main Card Frame
+    ctx.fillStyle = '#131822';
+    drawRoundedRectPath(ctx, 48, 48, w - 96, h - 96, 48);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // 2. Top Brand & League Header
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+    drawRoundedRectPath(ctx, w / 2 - 155, 96, 310, 46, 23);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = '900 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BGS SCOREHUB', w / 2, 127);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 32px sans-serif';
+    ctx.fillText((info.leagueName || 'PERTANDINGAN').toUpperCase().substring(0, 34), w / 2, 198);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 23px sans-serif';
+    ctx.fillText(info.formattedTime || '', w / 2, 238);
+
+    // Divider
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(100, 274);
+    ctx.lineTo(w - 100, 274);
+    ctx.stroke();
+
+    // 3. Load Team Logos
+    const [homeImg, awayImg] = await Promise.all([
+      loadPiPLogoImage(info.homeLogo),
+      loadPiPLogoImage(info.awayLogo)
+    ]);
+
+    const drawPosterTeam = (img, teamName, centerX) => {
+      const boxSize = 210;
+      const boxY = 330;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      drawRoundedRectPath(ctx, centerX - boxSize / 2, boxY, boxSize, boxSize, 44);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      const logoSize = 148;
+      const pad = (boxSize - logoSize) / 2;
+
+      if (img) {
+        const ratio = Math.min(logoSize / (img.width || logoSize), logoSize / (img.height || logoSize));
+        const dw = (img.width || logoSize) * ratio;
+        const dh = (img.height || logoSize) * ratio;
+        ctx.drawImage(img, centerX - dw / 2, boxY + pad + (logoSize - dh) / 2, dw, dh);
+      } else {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '900 46px sans-serif';
+        ctx.fillText((teamName || 'TIM').substring(0, 3).toUpperCase(), centerX, boxY + 122);
+      }
+
+      // Wrap team name max 2 lines
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 32px sans-serif';
+      ctx.textAlign = 'center';
+      const words = String(teamName || '').split(' ');
+      if (words.length >= 2 && teamName.length > 13) {
+        const mid = Math.ceil(words.length / 2);
+        ctx.fillText(words.slice(0, mid).join(' ').substring(0, 16), centerX, 592);
+        ctx.fillText(words.slice(mid).join(' ').substring(0, 16), centerX, 632);
+      } else {
+        ctx.fillText(String(teamName || '').substring(0, 16), centerX, 602);
+      }
+    };
+
+    drawPosterTeam(homeImg, info.homeName, 255);
+    drawPosterTeam(awayImg, info.awayName, w - 255);
+
+    // Center Score
+    const scoreText = info.state === 'pre' ? 'VS' : `${info.homeScore} - ${info.awayScore}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 104px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(scoreText, w / 2, 465);
+
+    // Status Pill
+    const isLive = info.state === 'in';
+    const statusLabel = isLive ? `LIVE • ${info.statusDetail}` : (info.statusDetail || 'FT');
+    const pillW = 240;
+    const pillH = 56;
+    const pillX = w / 2 - pillW / 2;
+    const pillY = 515;
+
+    ctx.fillStyle = isLive ? 'rgba(244, 63, 94, 0.22)' : 'rgba(255, 255, 255, 0.08)';
+    drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, 28);
+    ctx.fill();
+
+    ctx.strokeStyle = isLive ? 'rgba(244, 63, 94, 0.45)' : 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = isLive ? '#fb7185' : '#e2e8f0';
+    ctx.font = '800 24px sans-serif';
+    ctx.fillText(statusLabel.substring(0, 16), w / 2, pillY + 37);
+
+    // 4. Scorers Section (if any)
+    let currentY = 685;
+    const maxGoals = Math.min(5, Math.max(info.homeGoals.length, info.awayGoals.length));
+    if (maxGoals > 0) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(100, currentY);
+      ctx.lineTo(w - 100, currentY);
+      ctx.stroke();
+
+      currentY += 42;
+      for (let i = 0; i < maxGoals; i++) {
+        const hg = info.homeGoals[i];
+        const ag = info.awayGoals[i];
+
+        ctx.font = '700 23px sans-serif';
+        if (hg) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.textAlign = 'right';
+          ctx.fillText(`⚽ ${hg.scorer.substring(0, 18)} ${hg.clock}`, w / 2 - 28, currentY);
+        }
+        if (ag) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.textAlign = 'left';
+          ctx.fillText(`⚽ ${ag.clock} ${ag.scorer.substring(0, 18)}`, w / 2 + 28, currentY);
+        }
+        currentY += 38;
+      }
+      currentY += 14;
+    }
+
+    // 5. Key Stats Box (if started/finished)
+    if (info.state !== 'pre' && info.statsSummary) {
+      const boxY = Math.max(currentY + 10, 860);
+      const boxH = 260;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+      drawRoundedRectPath(ctx, 92, boxY, w - 184, boxH, 32);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const drawPosterStatBar = (label, hVal, aVal, isPct, yPos) => {
+        const hn = parseFloat(hVal) || 0;
+        const an = parseFloat(aVal) || 0;
+        const tot = hn + an === 0 ? 1 : hn + an;
+        const hp = hn + an === 0 ? 0.5 : hn / tot;
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 24px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${hVal}${isPct ? '%' : ''}`, 130, yPos);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 21px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, w / 2, yPos);
+
+        ctx.fillStyle = '#34d399';
+        ctx.font = '800 24px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${aVal}${isPct ? '%' : ''}`, w - 130, yPos);
+
+        // Bar
+        const barX = 130;
+        const barW = w - 260;
+        const barY = yPos + 14;
+        const barH = 10;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        drawRoundedRectPath(ctx, barX, barY, barW, barH, 5);
+        ctx.fill();
+
+        ctx.fillStyle = '#e2e8f0';
+        drawRoundedRectPath(ctx, barX, barY, Math.max(8, barW * hp - 3), barH, 5);
+        ctx.fill();
+
+        ctx.fillStyle = '#10b981';
+        drawRoundedRectPath(ctx, barX + barW * hp + 3, barY, Math.max(8, barW * (1 - hp) - 3), barH, 5);
+        ctx.fill();
+      };
+
+      drawPosterStatBar('BALL POSSESSION', info.statsSummary.homePoss, info.statsSummary.awayPoss, true, boxY + 58);
+      drawPosterStatBar('SHOTS ON TARGET', info.statsSummary.homeSot, info.statsSummary.awaySot, false, boxY + 136);
+      drawPosterStatBar('CORNER KICKS', info.statsSummary.homeCor, info.statsSummary.awayCor, false, boxY + 214);
+    }
+
+    // 6. Footer Stadium & Watermark
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 21px sans-serif';
+    ctx.textAlign = 'center';
+    if (info.stadium && info.stadium !== 'Belum ditentukan') {
+      ctx.fillText(`📍 ${info.stadium.substring(0, 44)}`, w / 2, h - 135);
+    }
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '800 22px sans-serif';
+    ctx.fillText('BGS ScoreHub • Live Football Score & Stats', w / 2, h - 94);
+
+    // Export to Blob + DataURL
+    const dataUrl = canvas.toDataURL('image/png');
+    canvas.toBlob((blob) => {
+      latestPosterBlob = blob;
+      const cleanHome = String(info.homeName || 'Home').replace(/[^a-z0-9]/gi, '_');
+      const cleanAway = String(info.awayName || 'Away').replace(/[^a-z0-9]/gi, '_');
+      latestPosterFilename = `BGS_${cleanHome}_vs_${cleanAway}.png`;
+      openPosterPreviewModal(dataUrl, info);
+    }, 'image/png');
+
+  } catch (err) {
+    console.error('Poster Render Error:', err);
+    showFloatingMatchToast('warning', 'Gagal Membuat Poster', 'Terjadi kendala saat merender gambar skor.');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+function openPosterPreviewModal(dataUrl, info) {
+  document.getElementById('bgs-poster-preview-modal')?.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'bgs-poster-preview-modal';
+  overlay.className = 'fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4';
+  overlay.style.zIndex = getNextZIndex() + 10;
+
+  overlay.innerHTML = `
+    <div class="bg-[#131822] border border-white/15 rounded-3xl max-w-sm w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-extrabold text-white flex items-center gap-2">
+          <i class="fa-solid fa-image text-emerald-400"></i> Poster Skor Siap
+        </span>
+        <button onclick="document.getElementById('bgs-poster-preview-modal')?.remove()" class="w-7 h-7 rounded-full bg-white/[0.07] hover:bg-white/[0.15] text-slate-300 flex items-center justify-center text-xs">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="rounded-2xl overflow-hidden border border-white/10 bg-[#0b0e14] max-h-[60vh] flex items-center justify-center">
+        <img src="${dataUrl}" class="w-full h-auto max-h-[60vh] object-contain" alt="Poster Skor">
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <a href="${dataUrl}" download="${latestPosterFilename}" class="py-2.5 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-download text-sky-400"></i> Simpan PNG
+        </a>
+        <button onclick="triggerNativeSharePoster()" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition shadow-lg">
+          <i class="fa-solid fa-share-nodes"></i> Bagikan
+        </button>
+      </div>
+    </div>
+  `;
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) overlay.remove();
+  });
+
+  document.body.appendChild(overlay);
+}
+
+async function triggerNativeSharePoster() {
+  if (!latestPosterBlob) return;
+  const info = currentPosterMatchData;
+  const title = info ? `${info.homeName} vs ${info.awayName} - BGS ScoreHub` : 'BGS ScoreHub';
+  const text = info
+    ? `${info.homeName} ${info.state === 'pre' ? 'vs' : `${info.homeScore} - ${info.awayScore}`} ${info.awayName} (${info.leagueName})`
+    : 'Update skor terbaru di BGS ScoreHub';
+
+  try {
+    const file = new File([latestPosterBlob], latestPosterFilename, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        files: [file],
+        title,
+        text
+      });
+      return;
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    console.warn('Native file share fallback:', err);
+  }
+
+  // Fallback jika browser/WebView tidak mengizinkan share file langsung
+  const url = URL.createObjectURL(latestPosterBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = latestPosterFilename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showFloatingMatchToast('warning', 'Gambar Tersimpan', 'Poster PNG diunduh ke galeri, siap dibagikan ke WhatsApp/Sosmed.');
+}
+
+// ==========================================
+// LINEUP VIEW MODE SWITCHER (LAPANGAN vs TEKS)
+// ==========================================
+const LINEUP_VIEW_MODE_KEY = 'bgs_lineup_view_mode_v1';
+let currentLineupViewMode = localStorage.getItem(LINEUP_VIEW_MODE_KEY) || 'pitch';
+
+function switchLineupViewMode(mode) {
+  currentLineupViewMode = mode === 'text' ? 'text' : 'pitch';
+  localStorage.setItem(LINEUP_VIEW_MODE_KEY, currentLineupViewMode);
+
+  const pitchEl = document.getElementById('lineup-view-pitch');
+  const textEl = document.getElementById('lineup-view-text');
+  const btnPitch = document.getElementById('btn-lineup-mode-pitch');
+  const btnText = document.getElementById('btn-lineup-mode-text');
+
+  if (pitchEl && textEl) {
+    if (currentLineupViewMode === 'text') {
+      pitchEl.classList.add('hidden');
+      textEl.classList.remove('hidden');
+    } else {
+      textEl.classList.add('hidden');
+      pitchEl.classList.remove('hidden');
+    }
+  }
+
+  if (btnPitch && btnText) {
+    const activeCls = 'flex-1 py-1.5 px-3 rounded-lg text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex items-center justify-center gap-1.5 transition';
+    const inactiveCls = 'flex-1 py-1.5 px-3 rounded-lg text-[11px] font-bold text-slate-400 hover:text-slate-200 border border-transparent flex items-center justify-center gap-1.5 transition';
+    btnPitch.className = currentLineupViewMode === 'pitch' ? activeCls : inactiveCls;
+    btnText.className = currentLineupViewMode === 'text' ? activeCls : inactiveCls;
+  }
+}
 
 // ==========================================
 // SETTINGS MODAL CONTROLLER
@@ -1540,6 +1927,11 @@ function renderModalCompleteData(data, leagueId) {
   document.getElementById('modal-score-header').innerHTML = `
     <div class="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#1a2234] to-[#111622] p-5 shadow-xl text-white border border-white/10">
       <div class="flex justify-end gap-1.5 mb-2">
+        <button id="btn-share-poster-match" onclick="shareMatchPosterImage()"
+          class="px-2.5 py-1 rounded-full bg-white/[0.07] hover:bg-sky-500/20 border border-white/10 hover:border-sky-400/40 text-[10px] font-bold text-slate-200 hover:text-sky-300 flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-image text-[9px] text-sky-400"></i>
+          <span>Poster</span>
+        </button>
         <button id="btn-pin-floating-match" onclick="pinFloatingMatch('${leagueId}', '${resolvedEventId}', '${safeLeagueName}')"
           class="px-2.5 py-1 rounded-full bg-white/[0.07] hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-400/40 text-[10px] font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 transition">
           <i class="fa-solid fa-thumbtack text-[9px] ${isPinnedNow ? 'text-amber-400' : 'text-emerald-400'}"></i>
@@ -1584,6 +1976,85 @@ function renderModalCompleteData(data, leagueId) {
   `;
 
   // STATISTIK MATCH (MODERN MONOCHROME ELEGANT)
+  const boxscoreTeams = data.boxscore?.teams || [];
+  const homeBox = boxscoreTeams.find(t => String(t.team?.id) === String(home.team?.id));
+  const awayBox = boxscoreTeams.find(t => String(t.team?.id) === String(away.team?.id));
+  const officialStats =
+    data.liga1Detail?.statistics ||
+    data.liga2Detail?.statistics ||
+    [];
+
+  const getStatVal = (teamBox, keys, side = 'home') => {
+    if (teamBox?.statistics) {
+      for (let key of keys) {
+        const st = teamBox.statistics.find(s => s.name?.toLowerCase() === key.toLowerCase() || s.label?.toLowerCase() === key.toLowerCase());
+        if (st) {
+          const val = parseFloat(st.displayValue);
+          return isNaN(val) ? st.displayValue : val;
+        }
+      }
+    }
+
+    const officialKeyMap = {
+      possessionPct: ['penguasaan', 'possession'],
+      possession: ['penguasaan', 'possession'],
+      shotsOnTarget: ['tembakan ke gawang', 'shots on target'],
+      shotsOffTarget: ['total tembakan', 'shots off target'],
+      wonCorners: ['tendangan sudut', 'corner'],
+      cornerKicks: ['tendangan sudut', 'corner'],
+      corners: ['tendangan sudut', 'corner'],
+      foulsCommitted: ['pelanggaran', 'foul'],
+      fouls: ['pelanggaran', 'foul'],
+      yellowCards: ['kartu kuning', 'yellow'],
+      yellowcards: ['kartu kuning', 'yellow'],
+      redCards: ['kartu merah', 'red'],
+      redcards: ['kartu merah', 'red']
+    };
+    const aliases = keys.flatMap(key => officialKeyMap[key] || [String(key).toLowerCase()]);
+    const official = officialStats.find(stat => {
+      const metric = String(stat.metric || stat.name || '').toLowerCase();
+      return aliases.some(alias => metric.includes(alias));
+    });
+    if (official) {
+      const value = official[side];
+      return value === undefined || value === null ? 0 : value;
+    }
+
+    return 0;
+  };
+
+  const homePoss = getStatVal(homeBox, ['possessionPct', 'possession'], 'home') || 50;
+  const awayPoss = getStatVal(awayBox, ['possessionPct', 'possession'], 'away') || 50;
+  const homeSot = getStatVal(homeBox, ['shotsOnTarget', 'shotsontarget'], 'home') || 0;
+  const awaySot = getStatVal(awayBox, ['shotsOnTarget', 'shotsontarget'], 'away') || 0;
+  const homeCor = getStatVal(homeBox, ['wonCorners', 'cornerKicks', 'corners'], 'home') || 0;
+  const awayCor = getStatVal(awayBox, ['wonCorners', 'cornerKicks', 'corners'], 'away') || 0;
+
+  // Simpan snapshot lengkap untuk Generator Poster Gambar
+  currentPosterMatchData = {
+    leagueName: rawLeagueName,
+    formattedTime,
+    state: state || 'pre',
+    statusDetail,
+    homeName: home.team.displayName,
+    awayName: away.team.displayName,
+    homeLogo,
+    awayLogo,
+    homeScore: home.score ?? '0',
+    awayScore: away.score ?? '0',
+    homeGoals,
+    awayGoals,
+    stadium,
+    statsSummary: state === 'pre' ? null : {
+      homePoss,
+      awayPoss,
+      homeSot,
+      awaySot,
+      homeCor,
+      awayCor
+    }
+  };
+
   let statsBlockHtml = '';
   if (state === 'pre') {
     statsBlockHtml = `
@@ -1594,53 +2065,6 @@ function renderModalCompleteData(data, leagueId) {
       </div>
     `;
   } else {
-    const boxscoreTeams = data.boxscore?.teams || [];
-    const homeBox = boxscoreTeams.find(t => String(t.team?.id) === String(home.team?.id));
-    const awayBox = boxscoreTeams.find(t => String(t.team?.id) === String(away.team?.id));
-    const officialStats =
-      data.liga1Detail?.statistics ||
-      data.liga2Detail?.statistics ||
-      [];
-
-    const getStatVal = (teamBox, keys, side = 'home') => {
-      if (teamBox?.statistics) {
-        for (let key of keys) {
-          const st = teamBox.statistics.find(s => s.name?.toLowerCase() === key.toLowerCase() || s.label?.toLowerCase() === key.toLowerCase());
-          if (st) {
-            const val = parseFloat(st.displayValue);
-            return isNaN(val) ? st.displayValue : val;
-          }
-        }
-      }
-
-      const officialKeyMap = {
-        possessionPct: ['penguasaan', 'possession'],
-        possession: ['penguasaan', 'possession'],
-        shotsOnTarget: ['tembakan ke gawang', 'shots on target'],
-        shotsOffTarget: ['total tembakan', 'shots off target'],
-        wonCorners: ['tendangan sudut', 'corner'],
-        cornerKicks: ['tendangan sudut', 'corner'],
-        corners: ['tendangan sudut', 'corner'],
-        foulsCommitted: ['pelanggaran', 'foul'],
-        fouls: ['pelanggaran', 'foul'],
-        yellowCards: ['kartu kuning', 'yellow'],
-        yellowcards: ['kartu kuning', 'yellow'],
-        redCards: ['kartu merah', 'red'],
-        redcards: ['kartu merah', 'red']
-      };
-      const aliases = keys.flatMap(key => officialKeyMap[key] || [String(key).toLowerCase()]);
-      const official = officialStats.find(stat => {
-        const metric = String(stat.metric || stat.name || '').toLowerCase();
-        return aliases.some(alias => metric.includes(alias));
-      });
-      if (official) {
-        const value = official[side];
-        return value === undefined || value === null ? 0 : value;
-      }
-
-      return 0;
-    };
-
     const renderStatRow = (label, homeVal, awayVal, isPercentage = false) => {
       const hValNum = parseFloat(homeVal) || 0;
       const aValNum = parseFloat(awayVal) || 0;
@@ -1697,10 +2121,10 @@ function renderModalCompleteData(data, leagueId) {
           </div>
         </div>
         <div class="space-y-2.5 pt-0.5 divide-y divide-white/[0.04]">
-          ${renderStatRow('Possession', getStatVal(homeBox, ['possessionPct', 'possession'], 'home') || 50, getStatVal(awayBox, ['possessionPct', 'possession'], 'away') || 50, true)}
-          ${renderStatRow('Shots on Target', getStatVal(homeBox, ['shotsOnTarget', 'shotsontarget'], 'home') || 0, getStatVal(awayBox, ['shotsOnTarget', 'shotsontarget'], 'away') || 0)}
+          ${renderStatRow('Possession', homePoss, awayPoss, true)}
+          ${renderStatRow('Shots on Target', homeSot, awaySot)}
           ${renderStatRow('Shots off Target', getStatVal(homeBox, ['shotsOffTarget'], 'home') || 0, getStatVal(awayBox, ['shotsOffTarget'], 'away') || 0)}
-          ${renderStatRow('Corners', getStatVal(homeBox, ['wonCorners', 'cornerKicks', 'corners'], 'home') || 0, getStatVal(awayBox, ['wonCorners', 'cornerKicks', 'corners'], 'away') || 0)}
+          ${renderStatRow('Corners', homeCor, awayCor)}
           ${renderStatRow('Fouls', getStatVal(homeBox, ['foulsCommitted', 'fouls'], 'home') || 0, getStatVal(awayBox, ['foulsCommitted', 'fouls'], 'away') || 0)}
           ${renderStatRow('Yellow Cards', getStatVal(homeBox, ['yellowCards', 'yellowcards'], 'home') || 0, getStatVal(awayBox, ['yellowCards', 'yellowcards'], 'away') || 0)}
           ${renderStatRow('Red Cards', getStatVal(homeBox, ['redCards', 'redcards'], 'home') || 0, getStatVal(awayBox, ['redCards', 'redcards'], 'away') || 0)}
@@ -1889,7 +2313,7 @@ function renderModalCompleteData(data, leagueId) {
 
   document.getElementById('mcontent-summary').innerHTML = predictPanelHtml + eventsTimelineHtml;
 
-  // ROSTERS / LINEUP PITCH
+  // ROSTERS / LINEUP (PILIHAN LAPANGAN VISUAL ATAU DAFTAR TEKS)
   const rosters = data.rosters || [];
   let lineupHtml = '';
 
@@ -1910,7 +2334,7 @@ function renderModalCompleteData(data, leagueId) {
       });
       if (gk.length === 0 && starters.length > 0) gk.push(starters[0]);
 
-      return { gk, def, mid, fwd, subs: rosterList.filter(p => !p.starter) };
+      return { starters, gk, def, mid, fwd, subs: rosterList.filter(p => !p.starter) };
     };
 
     const homeData = parsePositionRows(homeRoster.roster || []);
@@ -1934,6 +2358,22 @@ function renderModalCompleteData(data, leagueId) {
         if (ev.reds) badges += `<div title="Kartu Merah" class="w-2.5 h-3.5 bg-red-500 rounded-sm anim-card-icon"></div>`;
 
         return badges ? `<div class="absolute -bottom-1 -left-1 flex items-center gap-0.5 z-20">${badges}</div>` : '';
+      };
+
+      const getInlineTextBadgeHtml = (athleteId) => {
+        if (!athleteId) return '';
+        const ev = playerEventsMap[String(athleteId)];
+        if (!ev) return '';
+
+        let badges = '';
+        if (ev.goals) badges += `<span class="text-emerald-400 text-[9px] font-black inline-flex items-center gap-0.5"><i class="fa-solid fa-futbol"></i>${ev.goals > 1 ? ev.goals : ''}</span>`;
+        if (ev.penGoals) badges += `<span class="text-amber-300 text-[9px] font-black inline-flex items-center gap-0.5"><i class="fa-solid fa-circle-dot"></i>${ev.penGoals > 1 ? ev.penGoals : ''}</span>`;
+        if (ev.penMiss) badges += `<span class="text-rose-400 text-[9px] font-black"><i class="fa-solid fa-circle-xmark"></i></span>`;
+        if (ev.assists) badges += `<span class="text-sky-400 text-[9px] font-black inline-flex items-center gap-0.5"><i class="fa-solid fa-shoe-prints"></i>${ev.assists > 1 ? ev.assists : ''}</span>`;
+        if (ev.yellows) badges += `<span class="w-2 h-2.5 bg-amber-400 rounded-[2px] inline-block"></span>`;
+        if (ev.reds) badges += `<span class="w-2 h-2.5 bg-red-500 rounded-[2px] inline-block"></span>`;
+
+        return badges ? `<span class="inline-flex items-center gap-1 shrink-0">${badges}</span>` : '';
       };
 
       const renderPlayerRow = (players, borderColor = 'border-emerald-400') => {
@@ -2017,45 +2457,116 @@ function renderModalCompleteData(data, leagueId) {
         `;
       };
 
+      // BUILD TEXT-ONLY LINEUP VIEW
+      const renderTextLineupSection = (title, subtitle, homeList, awayList) => {
+        const maxRows = Math.max(homeList.length, awayList.length);
+        let rows = '';
+
+        const renderTextPlayerCell = (p, accentColor) => {
+          if (!p) return `<div class="py-1.5"></div>`;
+          const pId = p.athlete?.id || '';
+          const pName = p.athlete?.fullName || p.athlete?.displayName || p.athlete?.shortName || 'Pemain';
+          const jersey = p.jersey || '-';
+          const posAbbr = (p.position?.abbreviation || '').toUpperCase();
+          const inlineBadges = getInlineTextBadgeHtml(pId);
+
+          return `
+            <div class="flex items-center justify-between gap-1.5 py-1.5 px-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-[10px] font-black ${accentColor} tabular-nums w-5 shrink-0">${jersey}</span>
+                <span class="text-[11px] font-bold text-slate-200 truncate" title="${pName}">${pName}</span>
+                ${inlineBadges}
+              </div>
+              ${posAbbr ? `<span class="text-[8.5px] font-extrabold text-slate-400 bg-white/[0.05] px-1.5 py-0.5 rounded shrink-0">${posAbbr}</span>` : ''}
+            </div>
+          `;
+        };
+
+        for (let i = 0; i < maxRows; i++) {
+          rows += `
+            <div class="grid grid-cols-2 border-b border-white/[0.05] last:border-b-0">
+              <div class="pr-1.5 border-r border-white/[0.07]">${renderTextPlayerCell(homeList[i], 'text-sky-400')}</div>
+              <div class="pl-1.5">${renderTextPlayerCell(awayList[i], 'text-emerald-400')}</div>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between pb-1.5 border-b border-white/[0.07]">
+              <span class="text-xs font-extrabold text-white">${title}</span>
+              <span class="text-[10px] text-slate-400">${subtitle}</span>
+            </div>
+            <div>${rows}</div>
+          </div>
+        `;
+      };
+
+      const isTextMode = currentLineupViewMode === 'text';
+      const activeToggleCls = 'flex-1 py-1.5 px-3 rounded-lg text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex items-center justify-center gap-1.5 transition';
+      const inactiveToggleCls = 'flex-1 py-1.5 px-3 rounded-lg text-[11px] font-bold text-slate-400 hover:text-slate-200 border border-transparent flex items-center justify-center gap-1.5 transition';
+
       lineupHtml = `
-        <div class="space-y-3 bg-[#131822] border border-white/[0.07] p-2.5 rounded-2xl">
-          <div class="flex items-center justify-between border-b border-white/[0.07] pb-2 text-[10px]">
-            <div class="flex items-center gap-1.5 text-sky-400 font-bold">
-              <img src="${homeLogo}" loading="lazy" class="w-4 h-4 object-contain">
-              <span>${home.team.displayName} (${homeRoster.formation || 'Formasi'})</span>
+        <div class="space-y-3">
+          <!-- Toggle Lapangan vs Daftar Teks -->
+          <div class="bg-[#131822] border border-white/[0.07] p-1 rounded-xl flex items-center gap-1">
+            <button id="btn-lineup-mode-pitch" onclick="switchLineupViewMode('pitch')" class="${!isTextMode ? activeToggleCls : inactiveToggleCls}">
+              <i class="fa-solid fa-futbol text-[10px]"></i>
+              <span>Lapangan</span>
+            </button>
+            <button id="btn-lineup-mode-text" onclick="switchLineupViewMode('text')" class="${isTextMode ? activeToggleCls : inactiveToggleCls}">
+              <i class="fa-solid fa-list-ul text-[10px]"></i>
+              <span>Daftar Teks</span>
+            </button>
+          </div>
+
+          <!-- Header Tim & Formasi -->
+          <div class="bg-[#131822] border border-white/[0.07] px-3 py-2.5 rounded-2xl flex items-center justify-between text-[10px]">
+            <div class="flex items-center gap-1.5 text-sky-400 font-bold min-w-0">
+              <img src="${homeLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0">
+              <span class="truncate">${home.team.displayName} (${homeRoster.formation || 'XI'})</span>
             </div>
-            <div class="flex items-center gap-1.5 text-emerald-400 font-bold">
-              <span>(${awayRoster.formation || 'Formasi'}) ${away.team.displayName}</span>
-              <img src="${awayLogo}" loading="lazy" class="w-4 h-4 object-contain">
+            <div class="flex items-center gap-1.5 text-emerald-400 font-bold min-w-0 justify-end">
+              <span class="truncate">(${awayRoster.formation || 'XI'}) ${away.team.displayName}</span>
+              <img src="${awayLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0">
             </div>
           </div>
 
-          <div class="soccer-full-pitch rounded-2xl p-1 py-3 flex flex-col justify-between relative">
-            <div class="pitch-watermark">BGS SCORE</div>
-            <div class="pitch-watermark-sub pitch-watermark-top">BGS SCORE</div>
-            <div class="pitch-watermark-sub pitch-watermark-bottom">BGS SCORE</div>
-            <div class="pitch-center-line-full"></div>
-            <div class="pitch-center-circle"></div>
-            <div class="pitch-center-dot"></div>
-            <div class="pitch-penalty-box-top"></div>
-            <div class="pitch-penalty-box-bottom"></div>
+          <!-- VIEW 1: LAPANGAN VISUAL -->
+          <div id="lineup-view-pitch" class="${isTextMode ? 'hidden' : ''} bg-[#131822] border border-white/[0.07] p-2.5 rounded-2xl">
+            <div class="soccer-full-pitch rounded-2xl p-1 py-3 flex flex-col justify-between relative">
+              <div class="pitch-watermark">BGS SCORE</div>
+              <div class="pitch-watermark-sub pitch-watermark-top">BGS SCORE</div>
+              <div class="pitch-watermark-sub pitch-watermark-bottom">BGS SCORE</div>
+              <div class="pitch-center-line-full"></div>
+              <div class="pitch-center-circle"></div>
+              <div class="pitch-center-dot"></div>
+              <div class="pitch-penalty-box-top"></div>
+              <div class="pitch-penalty-box-bottom"></div>
 
-            <div class="space-y-1 z-10">
-              ${renderPlayerRow(homeData.gk, 'border-sky-500 shadow-md')}
-              ${renderPlayerRow(homeData.def, 'border-sky-400 shadow-md')}
-              ${renderPlayerRow(homeData.mid, 'border-sky-400 shadow-md')}
-              ${renderPlayerRow(homeData.fwd, 'border-sky-400 shadow-md')}
+              <div class="space-y-1 z-10">
+                ${renderPlayerRow(homeData.gk, 'border-sky-500 shadow-md')}
+                ${renderPlayerRow(homeData.def, 'border-sky-400 shadow-md')}
+                ${renderPlayerRow(homeData.mid, 'border-sky-400 shadow-md')}
+                ${renderPlayerRow(homeData.fwd, 'border-sky-400 shadow-md')}
+              </div>
+
+              <div class="space-y-1 z-10">
+                ${renderPlayerRow(awayData.fwd, 'border-emerald-400 shadow-md')}
+                ${renderPlayerRow(awayData.mid, 'border-emerald-400 shadow-md')}
+                ${renderPlayerRow(awayData.def, 'border-emerald-400 shadow-md')}
+                ${renderPlayerRow(awayData.gk, 'border-emerald-500 shadow-md')}
+              </div>
             </div>
 
-            <div class="space-y-1 z-10">
-              ${renderPlayerRow(awayData.fwd, 'border-emerald-400 shadow-md')}
-              ${renderPlayerRow(awayData.mid, 'border-emerald-400 shadow-md')}
-              ${renderPlayerRow(awayData.def, 'border-emerald-400 shadow-md')}
-              ${renderPlayerRow(awayData.gk, 'border-emerald-500 shadow-md')}
-            </div>
+            ${renderSubstitutesImage2Style(homeData.subs, awayData.subs)}
           </div>
 
-          ${renderSubstitutesImage2Style(homeData.subs, awayData.subs)}
+          <!-- VIEW 2: DAFTAR TEKS RINGKAS -->
+          <div id="lineup-view-text" class="${!isTextMode ? 'hidden' : ''} space-y-3">
+            ${renderTextLineupSection('Starting XI', 'Pemain Inti', homeData.starters, awayData.starters)}
+            ${renderTextLineupSection('Substitutes', 'Pemain Cadangan', homeData.subs, awayData.subs)}
+          </div>
         </div>
       `;
     } else {
@@ -2090,6 +2601,7 @@ function switchModalTab(tabName) {
 function closeModal() {
   currentOpenModal = null;
   currentModalMatchSnapshot = null;
+  currentPosterMatchData = null;
   document.getElementById('detail-modal').classList.add('hidden');
   checkResetZIndex();
 }
