@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN MATTE + MONTHLY PREDICTIONS + UPCOMING RANK BADGE + STANDINGS HIGHLIGHT + MULTI-PiP + POSTER + LINEUP TOGGLE)
 
 let globalModalZIndex = 50;
 
@@ -28,6 +28,653 @@ function getAudioContext() {
     globalAudioCtx.resume();
   }
   return globalAudioCtx;
+}
+
+// ==========================================
+// 1. SISTEM PREDIKSI BULANAN (AUTO RESET TIAP 1 BULAN + RIWAYAT BULANAN)
+// ==========================================
+const MONTHLY_PREDICT_STORAGE_KEY = 'bgs_monthly_predictions_v2';
+const MONTH_NAMES_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+function getCurrentMonthKey(dateObj = new Date()) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function formatMonthKeyLabel(monthKey) {
+  const [y, m] = String(monthKey || '').split('-');
+  const mIdx = parseInt(m, 10) - 1;
+  if (mIdx >= 0 && mIdx < 12 && y) {
+    return `${MONTH_NAMES_ID[mIdx]} ${y}`;
+  }
+  return monthKey || 'Bulan Ini';
+}
+
+function computeMonthStats(items = []) {
+  let won = 0;
+  let lost = 0;
+  let pending = 0;
+  items.forEach((p) => {
+    if (p.status === 'won') won++;
+    else if (p.status === 'lost') lost++;
+    else pending++;
+  });
+  const settled = won + lost;
+  const winRate = settled > 0 ? Math.round((won / settled) * 100) : 0;
+  const points = won * 10;
+  return {
+    total: items.length,
+    won,
+    lost,
+    pending,
+    winRate,
+    points
+  };
+}
+
+function loadMonthlyPredictionStore() {
+  const currentKey = getCurrentMonthKey();
+  let store = null;
+
+  try {
+    store = JSON.parse(localStorage.getItem(MONTHLY_PREDICT_STORAGE_KEY) || 'null');
+  } catch (e) {
+    store = null;
+  }
+
+  if (!store || typeof store !== 'object') {
+    store = {
+      activeMonth: currentKey,
+      months: {
+        [currentKey]: { predictions: [], archived: false }
+      }
+    };
+  }
+
+  if (!store.months || typeof store.months !== 'object') {
+    store.months = {};
+  }
+
+  // Cek pergantian bulan -> arsipkan bulan lama & reset aktif ke bulan baru
+  if (store.activeMonth && store.activeMonth !== currentKey) {
+    const prevKey = store.activeMonth;
+    if (store.months[prevKey]) {
+      store.months[prevKey].archived = true;
+      store.months[prevKey].closedAt = new Date().toISOString();
+    }
+    store.activeMonth = currentKey;
+    if (!store.months[currentKey]) {
+      store.months[currentKey] = { predictions: [], archived: false };
+    }
+    saveMonthlyPredictionStore(store);
+  }
+
+  if (!store.months[currentKey]) {
+    store.months[currentKey] = { predictions: [], archived: false };
+    saveMonthlyPredictionStore(store);
+  }
+
+  return store;
+}
+
+function saveMonthlyPredictionStore(store) {
+  try {
+    localStorage.setItem(MONTHLY_PREDICT_STORAGE_KEY, JSON.stringify(store));
+  } catch (e) {
+    console.error('Gagal menyimpan riwayat prediksi bulanan:', e);
+  }
+}
+
+function settlePredictionsAgainstEvents(eventsList) {
+  if (!Array.isArray(eventsList) || eventsList.length === 0) return;
+  const store = loadMonthlyPredictionStore();
+  let changed = false;
+
+  Object.keys(store.months).forEach((mKey) => {
+    const list = store.months[mKey]?.predictions || [];
+    list.forEach((pred) => {
+      if (pred.status !== 'pending') return;
+      const evt = eventsList.find(
+        (e) => String(e.id) === String(pred.eventId) || String(e.competitions?.[0]?.id) === String(pred.eventId)
+      );
+      if (!evt) return;
+
+      const state = evt.status?.type?.state;
+      if (state === 'post') {
+        const comp = evt.competitions?.[0];
+        const home = comp?.competitors?.find((c) => c.homeAway === 'home') || comp?.competitors?.[0];
+        const away = comp?.competitors?.find((c) => c.homeAway === 'away') || comp?.competitors?.[1];
+        const hScore = Number(home?.score);
+        const aScore = Number(away?.score);
+
+        if (!isNaN(hScore) && !isNaN(aScore)) {
+          let actualPick = 'X';
+          if (hScore > aScore) actualPick = '1';
+          else if (aScore > hScore) actualPick = '2';
+
+          pred.actualResult = actualPick;
+          pred.finalScore = `${hScore} - ${aScore}`;
+          pred.status = pred.pick === actualPick ? 'won' : 'lost';
+          changed = true;
+        }
+      }
+    });
+  });
+
+  if (changed) {
+    saveMonthlyPredictionStore(store);
+  }
+}
+
+function submitMonthlyMatchPrediction(eventId, pickChoice) {
+  const store = loadMonthlyPredictionStore();
+  const currentKey = store.activeMonth;
+  const bucket = store.months[currentKey];
+
+  const evt = (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents))
+    ? cachedEvents.find((e) => String(e.id) === String(eventId) || String(e.competitions?.[0]?.id) === String(eventId))
+    : null;
+
+  const snap = currentModalMatchSnapshot && String(currentModalMatchSnapshot.eventId) === String(eventId)
+    ? currentModalMatchSnapshot
+    : null;
+
+  const state = evt?.status?.type?.state || snap?.state || 'pre';
+  if (state === 'post') {
+    showFloatingMatchToast('warning', 'Pertandingan Selesai', 'Tebakan hanya dapat dipasang sebelum laga berakhir.');
+    return;
+  }
+
+  let homeName = snap?.homeName || 'Home';
+  let awayName = snap?.awayName || 'Away';
+  let leagueName = snap?.leagueName || 'Pertandingan';
+  let leagueId = snap?.leagueId || currentOpenModal?.leagueId || 'all';
+  let matchDate = evt?.date || new Date().toISOString();
+
+  if (evt) {
+    const comp = evt.competitions?.[0];
+    const home = comp?.competitors?.find((c) => c.homeAway === 'home') || comp?.competitors?.[0];
+    const away = comp?.competitors?.find((c) => c.homeAway === 'away') || comp?.competitors?.[1];
+    homeName = home?.team?.shortDisplayName || home?.team?.displayName || homeName;
+    awayName = away?.team?.shortDisplayName || away?.team?.displayName || awayName;
+    leagueName = evt.leagueName || leagueName;
+    leagueId = evt.leagueId || leagueId;
+  }
+
+  const existingIdx = bucket.predictions.findIndex((p) => String(p.eventId) === String(eventId));
+  const record = {
+    eventId: String(eventId),
+    leagueId,
+    leagueName,
+    homeName,
+    awayName,
+    pick: pickChoice, // '1' | 'X' | '2'
+    status: 'pending',
+    finalScore: null,
+    matchDate,
+    createdAt: new Date().toISOString()
+  };
+
+  if (existingIdx !== -1) {
+    if (bucket.predictions[existingIdx].pick === pickChoice) {
+      bucket.predictions.splice(existingIdx, 1);
+      saveMonthlyPredictionStore(store);
+      refreshPredictionPanelInModal(eventId);
+      showFloatingMatchToast('warning', 'Tebakan Dibatalkan', `${homeName} vs ${awayName} dihapus dari tebakan bulan ini.`);
+      return;
+    }
+    bucket.predictions[existingIdx] = record;
+  } else {
+    bucket.predictions.unshift(record);
+  }
+
+  saveMonthlyPredictionStore(store);
+  refreshPredictionPanelInModal(eventId);
+
+  const pickLabel = pickChoice === '1' ? `${homeName} Menang` : pickChoice === '2' ? `${awayName} Menang` : 'Hasil Seri (X)';
+  showFloatingMatchToast('warning', `Tebakan Tersimpan (${formatMonthKeyLabel(currentKey)})`, `${homeName} vs ${awayName} • Pilihan: ${pickLabel}`);
+}
+
+function refreshPredictionPanelInModal(eventId) {
+  const wrapper = document.getElementById('bgs-match-prediction-panel-wrap');
+  if (wrapper) {
+    wrapper.outerHTML = buildMatchPredictionPanelHtml(eventId);
+  }
+}
+
+function buildMatchPredictionPanelHtml(eventId) {
+  if (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents)) {
+    settlePredictionsAgainstEvents(cachedEvents);
+  }
+
+  const store = loadMonthlyPredictionStore();
+  const currentKey = store.activeMonth;
+  const activeList = store.months[currentKey]?.predictions || [];
+  const stats = computeMonthStats(activeList);
+  const existing = activeList.find((p) => String(p.eventId) === String(eventId));
+
+  const getBtnStyle = (choice) => {
+    const selected = existing?.pick === choice;
+    if (selected) {
+      if (existing.status === 'won') {
+        return 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-md';
+      }
+      if (existing.status === 'lost') {
+        return 'bg-rose-500/20 border-rose-400/70 text-rose-200';
+      }
+      return 'bg-sky-500/25 border-sky-400 text-white shadow-md';
+    }
+    return 'bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.08] text-slate-300';
+  };
+
+  let statusPill = '';
+  if (existing) {
+    if (existing.status === 'won') {
+      statusPill = `<span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">BENAR (+10 Poin)</span>`;
+    } else if (existing.status === 'lost') {
+      statusPill = `<span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/40">MELESET (${existing.finalScore || 'FT'})</span>`;
+    } else {
+      statusPill = `<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">Menunggu Hasil</span>`;
+    }
+  }
+
+  return `
+    <div id="bgs-match-prediction-panel-wrap" class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 mb-3 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <i class="fa-solid fa-bullseye text-emerald-400 text-xs"></i>
+            <span class="text-[11px] font-extrabold text-white">Tebakan Bulan Ini</span>
+            <span class="text-[9px] font-bold text-slate-400 bg-white/[0.05] px-1.5 py-0.5 rounded">${formatMonthKeyLabel(currentKey)}</span>
+          </div>
+          <div class="text-[9.5px] text-slate-400 mt-0.5">
+            Skor: <strong class="text-emerald-400">${stats.points} pts</strong> • Akurasi <strong class="text-slate-200">${stats.winRate}%</strong> (${stats.won}W-${stats.lost}L) • Reset tiap tgl 1
+          </div>
+        </div>
+        <button onclick="openMonthlyPredictionHistoryModal()" class="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[10px] font-bold text-slate-200 flex items-center gap-1 shrink-0 transition">
+          <i class="fa-solid fa-clock-rotate-left text-emerald-400 text-[9px]"></i>
+          <span>Riwayat Bulanan</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        <button onclick="submitMonthlyMatchPrediction('${eventId}', '1')" class="py-2 px-2 rounded-xl border text-center transition ${getBtnStyle('1')}">
+          <div class="text-[10px] font-black">1</div>
+          <div class="text-[9px] opacity-85 truncate">Tuan Rumah</div>
+        </button>
+        <button onclick="submitMonthlyMatchPrediction('${eventId}', 'X')" class="py-2 px-2 rounded-xl border text-center transition ${getBtnStyle('X')}">
+          <div class="text-[10px] font-black">X</div>
+          <div class="text-[9px] opacity-85">Seri</div>
+        </button>
+        <button onclick="submitMonthlyMatchPrediction('${eventId}', '2')" class="py-2 px-2 rounded-xl border text-center transition ${getBtnStyle('2')}">
+          <div class="text-[10px] font-black">2</div>
+          <div class="text-[9px] opacity-85 truncate">Tamu</div>
+        </button>
+      </div>
+
+      ${statusPill ? `<div class="flex items-center justify-between pt-0.5"><span class="text-[9.5px] text-slate-400">Pilihanmu: <strong class="text-white">${existing.pick === '1' ? 'Tuan Rumah (1)' : existing.pick === '2' ? 'Tamu (2)' : 'Seri (X)'}</strong></span>${statusPill}</div>` : ''}
+    </div>
+  `;
+}
+
+function openMonthlyPredictionHistoryModal(selectedMonthKey = null) {
+  if (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents)) {
+    settlePredictionsAgainstEvents(cachedEvents);
+  }
+
+  const store = loadMonthlyPredictionStore();
+  const monthKeys = Object.keys(store.months).sort((a, b) => b.localeCompare(a));
+  const activeViewKey = selectedMonthKey && store.months[selectedMonthKey] ? selectedMonthKey : store.activeMonth;
+  const bucket = store.months[activeViewKey] || { predictions: [], archived: false };
+  const stats = computeMonthStats(bucket.predictions);
+
+  document.getElementById('bgs-monthly-history-modal')?.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'bgs-monthly-history-modal';
+  overlay.className = 'fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4';
+  overlay.style.zIndex = getNextZIndex() + 12;
+
+  const monthTabsHtml = monthKeys.map((k) => {
+    const isSel = k === activeViewKey;
+    const isCurr = k === store.activeMonth;
+    return `
+      <button onclick="openMonthlyPredictionHistoryModal('${k}')"
+        class="px-3 py-1.5 rounded-xl text-[10px] font-extrabold whitespace-nowrap border transition ${
+          isSel
+            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+            : 'bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-slate-200'
+        }">
+        ${formatMonthKeyLabel(k)} ${isCurr ? '(Aktif)' : ''}
+      </button>
+    `;
+  }).join('');
+
+  const listHtml = bucket.predictions.length === 0
+    ? `<div class="text-center py-8 text-slate-400 text-xs">Belum ada catatan tebakan pada bulan ${formatMonthKeyLabel(activeViewKey)}.</div>`
+    : bucket.predictions.map((p) => {
+        const badge = p.status === 'won'
+          ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">BENAR</span>`
+          : p.status === 'lost'
+          ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-500/20 text-rose-300 border border-rose-400/40">SALAH</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/30">PENDING</span>`;
+
+        const pickText = p.pick === '1' ? `${p.homeName} (1)` : p.pick === '2' ? `${p.awayName} (2)` : 'Seri (X)';
+
+        return `
+          <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.07] flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[9px] text-slate-400 font-bold truncate">${p.leagueName}</div>
+              <div class="text-xs font-extrabold text-white truncate mt-0.5">${p.homeName} vs ${p.awayName}</div>
+              <div class="text-[10px] text-slate-300 mt-0.5">
+                Tebakan: <strong class="text-sky-300">${pickText}</strong>
+                ${p.finalScore ? ` • Skor: <strong class="text-white">${p.finalScore}</strong>` : ''}
+              </div>
+            </div>
+            <div class="shrink-0">${badge}</div>
+          </div>
+        `;
+      }).join('');
+
+  overlay.innerHTML = `
+    <div class="bg-[#131822] border border-white/15 rounded-3xl max-w-md w-full p-4 space-y-3 shadow-2xl max-h-[82vh] flex flex-col">
+      <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
+        <div>
+          <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
+            <i class="fa-solid fa-calendar-check text-emerald-400"></i> Riwayat Prediksi Bulanan
+          </h3>
+          <p class="text-[10px] text-slate-400">Otomatis reset & diarsipkan setiap pergantian bulan</p>
+        </div>
+        <button onclick="document.getElementById('bgs-monthly-history-modal')?.remove()" class="w-7 h-7 rounded-full bg-white/[0.07] hover:bg-white/[0.15] text-slate-300 flex items-center justify-center text-xs">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Pilihan Bulan -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        ${monthTabsHtml}
+      </div>
+
+      <!-- Ringkasan Statistik Bulan Terpilih -->
+      <div class="grid grid-cols-4 gap-2 bg-[#0b0e14] p-2.5 rounded-2xl border border-white/[0.07] text-center">
+        <div>
+          <div class="text-xs font-black text-white">${stats.total}</div>
+          <div class="text-[9px] text-slate-400">Total</div>
+        </div>
+        <div>
+          <div class="text-xs font-black text-emerald-400">${stats.won}</div>
+          <div class="text-[9px] text-slate-400">Benar</div>
+        </div>
+        <div>
+          <div class="text-xs font-black text-rose-400">${stats.lost}</div>
+          <div class="text-[9px] text-slate-400">Salah</div>
+        </div>
+        <div>
+          <div class="text-xs font-black text-amber-300">${stats.winRate}%</div>
+          <div class="text-[9px] text-slate-400">Win Rate</div>
+        </div>
+      </div>
+
+      <!-- Daftar Riwayat -->
+      <div class="space-y-2 overflow-y-auto flex-1 pr-0.5">
+        ${listHtml}
+      </div>
+    </div>
+  `;
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) overlay.remove();
+  });
+
+  document.body.appendChild(overlay);
+}
+
+// ==========================================
+// 2. POSISI KLASEMEN KECIL DI DEKAT LOGO (PERTANDINGAN MENDATANG)
+// ==========================================
+const STANDINGS_RANK_CACHE_KEY = 'bgs_standings_rank_cache_v1';
+const STANDINGS_RANK_TTL = 30 * 60 * 1000; // 30 menit
+const leagueRankMemCache = new Map();
+const leagueRankInFlight = new Map();
+
+function normalizeTeamKeyForRank(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\b(fc|cf|sc|ac|as|afc|fk|sk|cd|ud|rcd|ca|club|united|utd)\b/g, '')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+}
+
+function loadRankCacheFromDisk(leagueId) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STANDINGS_RANK_CACHE_KEY) || '{}');
+    const entry = raw[leagueId];
+    if (entry && Date.now() - entry.ts < STANDINGS_RANK_TTL) {
+      return entry.map;
+    }
+  } catch (e) {}
+  return null;
+}
+
+function saveRankCacheToDisk(leagueId, rankMapObj) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STANDINGS_RANK_CACHE_KEY) || '{}');
+    raw[leagueId] = { ts: Date.now(), map: rankMapObj };
+    localStorage.setItem(STANDINGS_RANK_CACHE_KEY, JSON.stringify(raw));
+  } catch (e) {}
+}
+
+async function getLeagueStandingsRankMap(leagueId) {
+  const normLeague = normalizeLiga1LeagueId(leagueId);
+  if (!normLeague || normLeague === 'all') return null;
+
+  if (leagueRankMemCache.has(normLeague)) {
+    return leagueRankMemCache.get(normLeague);
+  }
+
+  const diskMap = loadRankCacheFromDisk(normLeague);
+  if (diskMap) {
+    leagueRankMemCache.set(normLeague, diskMap);
+    return diskMap;
+  }
+
+  if (leagueRankInFlight.has(normLeague)) {
+    return leagueRankInFlight.get(normLeague);
+  }
+
+  const fetchTask = (async () => {
+    try {
+      const rankMap = {};
+      const res = await fetch(`https://site.api.espn.com/apis/v2/sports/soccer/${normLeague}/standings`);
+      if (res.ok) {
+        const json = await res.json();
+        const groups = json?.children || (json?.standings ? [json] : []);
+        groups.forEach((grp) => {
+          const entries = grp?.standings?.entries || [];
+          entries.forEach((entry, idx) => {
+            const rankStat = entry.stats?.find((s) => s.name === 'rank' || s.type === 'rank');
+            const rankVal = Number(rankStat?.value || rankStat?.displayValue) || (idx + 1);
+            const tId = String(entry.team?.id || '');
+            const tName = normalizeTeamKeyForRank(entry.team?.displayName || entry.team?.name);
+            const tShort = normalizeTeamKeyForRank(entry.team?.shortDisplayName);
+
+            if (tId) rankMap[`id_${tId}`] = rankVal;
+            if (tName) rankMap[`name_${tName}`] = rankVal;
+            if (tShort) rankMap[`name_${tShort}`] = rankVal;
+          });
+        });
+      }
+
+      if (Object.keys(rankMap).length > 0) {
+        leagueRankMemCache.set(normLeague, rankMap);
+        saveRankCacheToDisk(normLeague, rankMap);
+      }
+      return rankMap;
+    } catch (e) {
+      return null;
+    } finally {
+      leagueRankInFlight.delete(normLeague);
+    }
+  })();
+
+  leagueRankInFlight.set(normLeague, fetchTask);
+  return fetchTask;
+}
+
+function lookupTeamRankInMap(rankMap, teamId, teamName) {
+  if (!rankMap) return null;
+  if (teamId && rankMap[`id_${teamId}`]) return rankMap[`id_${teamId}`];
+  const nKey = normalizeTeamKeyForRank(teamName);
+  if (nKey && rankMap[`name_${nKey}`]) return rankMap[`name_${nKey}`];
+  return null;
+}
+
+let rankBadgeObserverTimer = null;
+
+async function applyUpcomingMatchRankBadges() {
+  if (typeof cachedEvents === 'undefined' || !Array.isArray(cachedEvents)) return;
+
+  const upcomingEvents = cachedEvents.filter((e) => e?.status?.type?.state === 'pre');
+  if (upcomingEvents.length === 0) return;
+
+  // Ambil daftar liga unik dari laga mendatang (batasi max 8 liga per siklus agar tetap ringan)
+  const uniqueLeagues = Array.from(
+    new Set(upcomingEvents.map((e) => e.leagueId).filter((id) => id && id !== 'all'))
+  ).slice(0, 8);
+
+  const leagueMaps = {};
+  await Promise.all(
+    uniqueLeagues.map(async (lid) => {
+      const m = await getLeagueStandingsRankMap(lid);
+      if (m) leagueMaps[normalizeLiga1LeagueId(lid)] = m;
+    })
+  );
+
+  // Tempelkan badge posisi klasemen ke kartu pertandingan mendatang di DOM
+  upcomingEvents.forEach((evt) => {
+    const lid = normalizeLiga1LeagueId(evt.leagueId);
+    const rMap = leagueMaps[lid];
+    if (!rMap) return;
+
+    const comp = evt.competitions?.[0];
+    const home = comp?.competitors?.find((c) => c.homeAway === 'home') || comp?.competitors?.[0];
+    const away = comp?.competitors?.find((c) => c.homeAway === 'away') || comp?.competitors?.[1];
+    if (!home || !away) return;
+
+    const hRank = lookupTeamRankInMap(rMap, home.team?.id, home.team?.displayName || home.team?.shortDisplayName);
+    const aRank = lookupTeamRankInMap(rMap, away.team?.id, away.team?.displayName || away.team?.shortDisplayName);
+    if (!hRank && !aRank) return;
+
+    // Cari kartu pertandingan yang memanggil openMatchDetail dengan eventId ini
+    const cardEls = document.querySelectorAll(`[onclick*="'${evt.id}'"], [onclick*='"${evt.id}"']`);
+    cardEls.forEach((card) => {
+      if (card.closest('#detail-modal')) return;
+      const imgs = card.querySelectorAll('img');
+      // Biasanya ada 1 logo liga (kecil) + 2 logo tim (lebih besar), ambil 2 logo tim terakhir
+      const teamImgs = imgs.length >= 3 ? [imgs[imgs.length - 2], imgs[imgs.length - 1]] : Array.from(imgs).slice(0, 2);
+      if (teamImgs.length < 2) return;
+
+      [
+        { img: teamImgs[0], rank: hRank, side: 'home' },
+        { img: teamImgs[1], rank: aRank, side: 'away' }
+      ].forEach(({ img, rank, side }) => {
+        if (!rank || !img || !img.parentElement) return;
+        const parent = img.parentElement;
+        if (getComputedStyle(parent).position === 'static') {
+          parent.style.position = 'relative';
+        }
+        let badge = parent.querySelector(`.bgs-rank-pill-${side}`);
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = `bgs-rank-pill-${side} absolute -bottom-1 -right-1.5 px-1 py-[1px] rounded-md bg-[#0b0e14]/95 border border-emerald-400/45 text-emerald-300 text-[8.5px] font-black leading-none shadow tabular-nums z-10`;
+          parent.appendChild(badge);
+        }
+        badge.textContent = `#${rank}`;
+        badge.title = `Posisi Klasemen: #${rank}`;
+      });
+    });
+  });
+}
+
+// Pantau perubahan daftar pertandingan agar badge klasemen otomatis terpasang
+document.addEventListener('DOMContentLoaded', () => {
+  const observer = new MutationObserver(() => {
+    clearTimeout(rankBadgeObserverTimer);
+    rankBadgeObserverTimer = setTimeout(() => {
+      applyUpcomingMatchRankBadges();
+    }, 350);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+});
+
+// ==========================================
+// 3. SOROTAN & BAYANGAN TIM DI KLASEMEN DETAIL PERTANDINGAN
+// ==========================================
+function highlightTeamsInModalStandings(container, homeTeamId, awayTeamId, homeName = '', awayName = '') {
+  if (!container) return;
+
+  const hId = String(homeTeamId || '');
+  const aId = String(awayTeamId || '');
+  const hNorm = normalizeTeamKeyForRank(homeName);
+  const aNorm = normalizeTeamKeyForRank(awayName);
+
+  const candidateRows = container.querySelectorAll('tr, [data-team-id], [onclick*="openTeamDetail"]');
+  let firstHighlighted = null;
+
+  candidateRows.forEach((el) => {
+    const row = el.tagName === 'TR' ? el : (el.closest('tr') || el);
+    if (!row || row.dataset.bgsHighlighted === '1') return;
+
+    const attrId = String(row.getAttribute('data-team-id') || '');
+    const htmlStr = row.innerHTML || '';
+    const textNorm = normalizeTeamKeyForRank(row.textContent || '');
+
+    const isHome =
+      (hId && (attrId === hId || htmlStr.includes(`'${hId}'`) || htmlStr.includes(`"${hId}"`))) ||
+      (hNorm.length >= 4 && textNorm.includes(hNorm));
+
+    const isAway =
+      (aId && (attrId === aId || htmlStr.includes(`'${aId}'`) || htmlStr.includes(`"${aId}"`))) ||
+      (aNorm.length >= 4 && textNorm.includes(aNorm));
+
+    if (!isHome && !isAway) return;
+
+    row.dataset.bgsHighlighted = '1';
+    if (!firstHighlighted) firstHighlighted = row;
+
+    if (isHome) {
+      row.style.background = 'linear-gradient(90deg, rgba(56, 189, 248, 0.18) 0%, rgba(16, 185, 129, 0.08) 65%, rgba(19, 24, 34, 0.4) 100%)';
+      row.style.boxShadow = 'inset 3px 0 0 #38bdf8, 0 4px 18px rgba(56, 189, 248, 0.16)';
+    } else {
+      row.style.background = 'linear-gradient(90deg, rgba(16, 185, 129, 0.18) 0%, rgba(20, 184, 166, 0.08) 65%, rgba(19, 24, 34, 0.4) 100%)';
+      row.style.boxShadow = 'inset 3px 0 0 #10b981, 0 4px 18px rgba(16, 185, 129, 0.16)';
+    }
+    row.style.borderRadius = '10px';
+    row.style.position = 'relative';
+
+    // Tambahkan tag kecil HOME / AWAY di sebelah nama klub jika belum ada
+    const nameCell = row.querySelector('td:nth-child(2), .team-name, span');
+    if (nameCell && !row.querySelector('.bgs-standing-side-tag')) {
+      const tag = document.createElement('span');
+      tag.className = `bgs-standing-side-tag ml-1.5 px-1.5 py-[1px] rounded text-[8px] font-black uppercase tracking-wider ${
+        isHome
+          ? 'bg-sky-500/25 text-sky-300 border border-sky-400/40'
+          : 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
+      }`;
+      tag.textContent = isHome ? 'HOME' : 'AWAY';
+      nameCell.appendChild(tag);
+    }
+  });
+
+  if (firstHighlighted && typeof firstHighlighted.scrollIntoView === 'function') {
+    setTimeout(() => {
+      firstHighlighted.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 150);
+  }
 }
 
 // ==========================================
@@ -710,6 +1357,11 @@ function formatFloatingMatchMinute(evt) {
 }
 
 function syncFloatingMatchWidgetFromEvents(eventsList) {
+  if (Array.isArray(eventsList)) {
+    settlePredictionsAgainstEvents(eventsList);
+    applyUpcomingMatchRankBadges();
+  }
+
   if (!pinnedFloatMatches.length || !Array.isArray(eventsList)) return;
   let updated = false;
 
@@ -863,6 +1515,7 @@ function makeElementDraggable(el) {
 
 document.addEventListener('DOMContentLoaded', () => {
   if (pinnedFloatMatches.length) renderFloatingMatchWidget();
+  loadMonthlyPredictionStore();
 });
 
 // ==========================================
@@ -893,7 +1546,6 @@ async function shareMatchPosterImage() {
     const w = canvas.width;
     const h = canvas.height;
 
-    // 1. Background Obsidian Matte Gradient
     const bgGrad = ctx.createLinearGradient(0, 0, w, h);
     bgGrad.addColorStop(0, '#090d16');
     bgGrad.addColorStop(0.5, '#0f1624');
@@ -901,14 +1553,12 @@ async function shareMatchPosterImage() {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle Accent Glow Top
     const glowGrad = ctx.createRadialGradient(w / 2, 260, 40, w / 2, 260, 520);
     glowGrad.addColorStop(0, 'rgba(16, 185, 129, 0.14)');
     glowGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
     ctx.fillStyle = glowGrad;
     ctx.fillRect(0, 0, w, 800);
 
-    // Main Card Frame
     ctx.fillStyle = '#131822';
     drawRoundedRectPath(ctx, 48, 48, w - 96, h - 96, 48);
     ctx.fill();
@@ -917,7 +1567,6 @@ async function shareMatchPosterImage() {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // 2. Top Brand & League Header
     ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
     drawRoundedRectPath(ctx, w / 2 - 155, 96, 310, 46, 23);
     ctx.fill();
@@ -938,7 +1587,6 @@ async function shareMatchPosterImage() {
     ctx.font = '600 23px sans-serif';
     ctx.fillText(info.formattedTime || '', w / 2, 238);
 
-    // Divider
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -946,7 +1594,6 @@ async function shareMatchPosterImage() {
     ctx.lineTo(w - 100, 274);
     ctx.stroke();
 
-    // 3. Load Team Logos
     const [homeImg, awayImg] = await Promise.all([
       loadPiPLogoImage(info.homeLogo),
       loadPiPLogoImage(info.awayLogo)
@@ -978,7 +1625,6 @@ async function shareMatchPosterImage() {
         ctx.fillText((teamName || 'TIM').substring(0, 3).toUpperCase(), centerX, boxY + 122);
       }
 
-      // Wrap team name max 2 lines
       ctx.fillStyle = '#ffffff';
       ctx.font = '800 32px sans-serif';
       ctx.textAlign = 'center';
@@ -995,14 +1641,12 @@ async function shareMatchPosterImage() {
     drawPosterTeam(homeImg, info.homeName, 255);
     drawPosterTeam(awayImg, info.awayName, w - 255);
 
-    // Center Score
     const scoreText = info.state === 'pre' ? 'VS' : `${info.homeScore} - ${info.awayScore}`;
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 104px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(scoreText, w / 2, 465);
 
-    // Status Pill
     const isLive = info.state === 'in';
     const statusLabel = isLive ? `LIVE • ${info.statusDetail}` : (info.statusDetail || 'FT');
     const pillW = 240;
@@ -1022,7 +1666,6 @@ async function shareMatchPosterImage() {
     ctx.font = '800 24px sans-serif';
     ctx.fillText(statusLabel.substring(0, 16), w / 2, pillY + 37);
 
-    // 4. Scorers Section (if any)
     let currentY = 685;
     const maxGoals = Math.min(5, Math.max(info.homeGoals.length, info.awayGoals.length));
     if (maxGoals > 0) {
@@ -1053,7 +1696,6 @@ async function shareMatchPosterImage() {
       currentY += 14;
     }
 
-    // 5. Key Stats Box (if started/finished)
     if (info.state !== 'pre' && info.statsSummary) {
       const boxY = Math.max(currentY + 10, 860);
       const boxH = 260;
@@ -1086,7 +1728,6 @@ async function shareMatchPosterImage() {
         ctx.textAlign = 'right';
         ctx.fillText(`${aVal}${isPct ? '%' : ''}`, w - 130, yPos);
 
-        // Bar
         const barX = 130;
         const barW = w - 260;
         const barY = yPos + 14;
@@ -1110,7 +1751,6 @@ async function shareMatchPosterImage() {
       drawPosterStatBar('CORNER KICKS', info.statsSummary.homeCor, info.statsSummary.awayCor, false, boxY + 214);
     }
 
-    // 6. Footer Stadium & Watermark
     ctx.fillStyle = '#64748b';
     ctx.font = '700 21px sans-serif';
     ctx.textAlign = 'center';
@@ -1121,7 +1761,6 @@ async function shareMatchPosterImage() {
     ctx.font = '800 22px sans-serif';
     ctx.fillText('BGS ScoreHub • Live Football Score & Stats', w / 2, h - 94);
 
-    // Export to Blob + DataURL
     const dataUrl = canvas.toDataURL('image/png');
     canvas.toBlob((blob) => {
       latestPosterBlob = blob;
@@ -1206,7 +1845,6 @@ async function triggerNativeSharePoster() {
     console.warn('Native file share fallback:', err);
   }
 
-  // Fallback jika browser/WebView tidak mengizinkan share file langsung
   const url = URL.createObjectURL(latestPosterBlob);
   const a = document.createElement('a');
   a.href = url;
@@ -1566,10 +2204,22 @@ async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) 
 
     if (!isSilent) {
       if (isLiga1LeagueId(realLeagueSlug) || isLiga2LeagueId(realLeagueSlug)) {
-        fetchModalStandings(standingsLeagueId, home?.team?.id, away?.team?.id);
+        fetchModalStandings(
+          standingsLeagueId,
+          home?.team?.id,
+          away?.team?.id,
+          home?.team?.displayName,
+          away?.team?.displayName
+        );
         document.getElementById('mcontent-h2h').innerHTML = `<p class="text-center text-slate-400 text-xs py-6">Data H2H Liga Indonesia belum disediakan oleh API iLeague.</p>`;
       } else if (realLeagueSlug && home?.team?.id && away?.team?.id) {
-        fetchModalStandings(standingsLeagueId, home.team.id, away.team.id);
+        fetchModalStandings(
+          standingsLeagueId,
+          home.team.id,
+          away.team.id,
+          home.team.displayName,
+          away.team.displayName
+        );
         fetchFormAndH2H(realLeagueSlug, home.team.id, away.team.id, home.team.displayName, away.team.displayName, data.headToHead || data.h2h || []);
       } else {
         document.getElementById('mcontent-standings').innerHTML = `<p class="text-center text-slate-400 text-xs py-6">Klasemen tidak tersedia.</p>`;
@@ -1680,7 +2330,7 @@ function normalizeLiga1LeagueId(leagueId) {
   return leagueId;
 }
 
-async function fetchModalStandings(leagueId, homeTeamId, awayTeamId) {
+async function fetchModalStandings(leagueId, homeTeamId, awayTeamId, homeTeamName = '', awayTeamName = '') {
   const container = document.getElementById('mcontent-standings');
 
   if (!container) return;
@@ -1722,6 +2372,9 @@ async function fetchModalStandings(leagueId, homeTeamId, awayTeamId) {
       container,
       [homeTeamId, awayTeamId]
     );
+
+    // Berikan efek sorotan & bayangan elegan pada kedua tim yang bertanding
+    highlightTeamsInModalStandings(container, homeTeamId, awayTeamId, homeTeamName, awayTeamName);
   } catch (err) {
     console.error('Gagal memuat klasemen pada detail pertandingan:', err);
 
@@ -1729,7 +2382,7 @@ async function fetchModalStandings(leagueId, homeTeamId, awayTeamId) {
       <div class="text-center py-8 text-slate-400">
         <i class="fa-solid fa-triangle-exclamation text-xl text-amber-400 mb-2"></i>
         <p class="text-xs font-semibold">
-          Klasemen Liga 1 belum bisa dimuat.
+          Klasemen Liga belum bisa dimuat.
         </p>
         <p class="text-[10px] mt-1">
           Silakan coba buka kembali detail pertandingan.
@@ -1782,6 +2435,17 @@ function renderModalCompleteData(data, leagueId) {
     state: state || 'pre',
     minuteLabel: formatFloatingMatchMinute({ date: header.date, status: header.status })
   };
+
+  // Evaluasi otomatis tebakan bulanan jika pertandingan sudah selesai (post)
+  if (state === 'post') {
+    settlePredictionsAgainstEvents([
+      {
+        id: resolvedEventId,
+        status: header.status,
+        competitions: [header]
+      }
+    ]);
+  }
 
   const gameInfo = data.gameInfo || {};
   const venue = gameInfo.venue || {};
@@ -1924,6 +2588,11 @@ function renderModalCompleteData(data, leagueId) {
   const safeLeagueName = rawLeagueName.replace(/'/g, "\\'");
   const isPinnedNow = isMatchPinnedFloat(resolvedEventId);
 
+  // Cek posisi klasemen jika pertandingan mendatang (PRE)
+  const cachedRankMap = leagueRankMemCache.get(normalizeLiga1LeagueId(leagueId)) || loadRankCacheFromDisk(normalizeLiga1LeagueId(leagueId));
+  const homeRankVal = state === 'pre' ? lookupTeamRankInMap(cachedRankMap, home.team.id, home.team.displayName) : null;
+  const awayRankVal = state === 'pre' ? lookupTeamRankInMap(cachedRankMap, away.team.id, away.team.displayName) : null;
+
   document.getElementById('modal-score-header').innerHTML = `
     <div class="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#1a2234] to-[#111622] p-5 shadow-xl text-white border border-white/10">
       <div class="flex justify-end gap-1.5 mb-2">
@@ -1941,8 +2610,9 @@ function renderModalCompleteData(data, leagueId) {
 
       <div class="flex items-center justify-between relative z-10">
         <div onclick="openTeamDetail('${leagueId}', '${home.team.id}', '${home.team.displayName.replace(/'/g, "\\'")}')" class="flex flex-col items-center gap-2 w-[38%] text-center cursor-pointer group">
-          <div class="w-16 h-16 sm:w-20 sm:h-20 p-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center group-hover:scale-105 transition">
+          <div class="relative w-16 h-16 sm:w-20 sm:h-20 p-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center group-hover:scale-105 transition">
             <img src="${homeLogo}" loading="lazy" class="w-full h-full object-contain" alt="">
+            ${homeRankVal ? `<span class="absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 rounded-lg bg-[#0b0e14] border border-emerald-400/50 text-emerald-300 text-[9px] font-black shadow tabular-nums">#${homeRankVal}</span>` : ''}
           </div>
           <span class="font-extrabold text-xs sm:text-sm text-white leading-tight transition flex items-center justify-center gap-1">
             <span class="truncate">${home.team.displayName}</span>
@@ -1961,8 +2631,9 @@ function renderModalCompleteData(data, leagueId) {
         </div>
 
         <div onclick="openTeamDetail('${leagueId}', '${away.team.id}', '${away.team.displayName.replace(/'/g, "\\'")}')" class="flex flex-col items-center gap-2 w-[38%] text-center cursor-pointer group">
-          <div class="w-16 h-16 sm:w-20 sm:h-20 p-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center group-hover:scale-105 transition">
+          <div class="relative w-16 h-16 sm:w-20 sm:h-20 p-2 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center group-hover:scale-105 transition">
             <img src="${awayLogo}" loading="lazy" class="w-full h-full object-contain" alt="">
+            ${awayRankVal ? `<span class="absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 rounded-lg bg-[#0b0e14] border border-emerald-400/50 text-emerald-300 text-[9px] font-black shadow tabular-nums">#${awayRankVal}</span>` : ''}
           </div>
           <span class="font-extrabold text-xs sm:text-sm text-white leading-tight transition flex items-center justify-center gap-1">
             <span class="truncate">${away.team.displayName}</span>
@@ -2030,7 +2701,6 @@ function renderModalCompleteData(data, leagueId) {
   const homeCor = getStatVal(homeBox, ['wonCorners', 'cornerKicks', 'corners'], 'home') || 0;
   const awayCor = getStatVal(awayBox, ['wonCorners', 'cornerKicks', 'corners'], 'away') || 0;
 
-  // Simpan snapshot lengkap untuk Generator Poster Gambar
   currentPosterMatchData = {
     leagueName: rawLeagueName,
     formattedTime,
@@ -2134,7 +2804,7 @@ function renderModalCompleteData(data, leagueId) {
   }
   document.getElementById('mcontent-stats').innerHTML = statsBlockHtml;
 
-  // TIMELINE EVENTS SUMMARY (WITH ANIMATED EVENT ICONS)
+  // TIMELINE EVENTS SUMMARY
   let eventsTimelineHtml = '';
   if (rawEvents && rawEvents.length > 0) {
     const validEvents = rawEvents.filter(item => {
@@ -2307,10 +2977,7 @@ function renderModalCompleteData(data, leagueId) {
     `;
   }
 
-  const predictPanelHtml = typeof buildMatchPredictionPanelHtml === 'function'
-    ? buildMatchPredictionPanelHtml(header.id)
-    : '';
-
+  const predictPanelHtml = buildMatchPredictionPanelHtml(resolvedEventId);
   document.getElementById('mcontent-summary').innerHTML = predictPanelHtml + eventsTimelineHtml;
 
   // ROSTERS / LINEUP (PILIHAN LAPANGAN VISUAL ATAU DAFTAR TEKS)
@@ -2457,7 +3124,6 @@ function renderModalCompleteData(data, leagueId) {
         `;
       };
 
-      // BUILD TEXT-ONLY LINEUP VIEW
       const renderTextLineupSection = (title, subtitle, homeList, awayList) => {
         const maxRows = Math.max(homeList.length, awayList.length);
         let rows = '';
@@ -2508,7 +3174,6 @@ function renderModalCompleteData(data, leagueId) {
 
       lineupHtml = `
         <div class="space-y-3">
-          <!-- Toggle Lapangan vs Daftar Teks -->
           <div class="bg-[#131822] border border-white/[0.07] p-1 rounded-xl flex items-center gap-1">
             <button id="btn-lineup-mode-pitch" onclick="switchLineupViewMode('pitch')" class="${!isTextMode ? activeToggleCls : inactiveToggleCls}">
               <i class="fa-solid fa-futbol text-[10px]"></i>
@@ -2520,7 +3185,6 @@ function renderModalCompleteData(data, leagueId) {
             </button>
           </div>
 
-          <!-- Header Tim & Formasi -->
           <div class="bg-[#131822] border border-white/[0.07] px-3 py-2.5 rounded-2xl flex items-center justify-between text-[10px]">
             <div class="flex items-center gap-1.5 text-sky-400 font-bold min-w-0">
               <img src="${homeLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0">
@@ -2532,7 +3196,6 @@ function renderModalCompleteData(data, leagueId) {
             </div>
           </div>
 
-          <!-- VIEW 1: LAPANGAN VISUAL -->
           <div id="lineup-view-pitch" class="${isTextMode ? 'hidden' : ''} bg-[#131822] border border-white/[0.07] p-2.5 rounded-2xl">
             <div class="soccer-full-pitch rounded-2xl p-1 py-3 flex flex-col justify-between relative">
               <div class="pitch-watermark">BGS SCORE</div>
@@ -2562,7 +3225,6 @@ function renderModalCompleteData(data, leagueId) {
             ${renderSubstitutesImage2Style(homeData.subs, awayData.subs)}
           </div>
 
-          <!-- VIEW 2: DAFTAR TEKS RINGKAS -->
           <div id="lineup-view-text" class="${!isTextMode ? 'hidden' : ''} space-y-3">
             ${renderTextLineupSection('Starting XI', 'Pemain Inti', homeData.starters, awayData.starters)}
             ${renderTextLineupSection('Substitutes', 'Pemain Cadangan', homeData.subs, awayData.subs)}
