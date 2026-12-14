@@ -184,12 +184,12 @@
     </div>
   </div>
 
-  <!-- MODAL: MATCH DETAIL -->
-  <div id="detail-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-center sm:items-center p-0 sm:p-4 hidden transition-all duration-300">
-    <div class="bg-[#0b0e14] border-0 sm:border border-white/[0.12] w-full max-w-md md:max-w-2xl lg:max-w-3xl h-full sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-3xl flex flex-col overflow-hidden">
+  <!-- MODAL: MATCH DETAIL (100% FULL SCREEN) -->
+  <div id="detail-modal" class="fixed inset-0 z-50 bg-[#0b0e14] flex flex-col w-screen h-screen p-0 hidden transition-all duration-300">
+    <div class="bg-[#0b0e14] border-0 w-full h-full max-w-none max-h-none rounded-none flex flex-col overflow-hidden">
       
       <!-- Modal Header Bar -->
-      <div class="p-3.5 border-b border-white/[0.07] flex items-center justify-between bg-[#131822] shrink-0">
+      <div class="px-3.5 sm:px-6 py-3 border-b border-white/[0.07] flex items-center justify-between bg-[#131822] shrink-0">
         <button onclick="closeModal()" class="text-emerald-400 hover:text-emerald-300 font-bold text-xs flex items-center gap-1.5 transition px-3 py-1.5 rounded-xl bg-white/[0.05] border border-white/[0.08] active:scale-95">
           <i class="fa-solid fa-arrow-left"></i> Kembali
         </button>
@@ -208,11 +208,11 @@
       </div>
 
       <!-- Modal Body Content -->
-      <div id="modal-data-container" class="flex-1 overflow-y-auto p-3.5 space-y-4 hidden no-scrollbar">
-        <div id="modal-score-header"></div>
+      <div id="modal-data-container" class="flex-1 w-full overflow-y-auto p-3.5 sm:px-6 pb-8 space-y-4 hidden no-scrollbar">
+        <div id="modal-score-header" class="w-full max-w-4xl mx-auto"></div>
 
         <!-- Detail Navigation Segmented Pill Tabs -->
-        <div id="modal-tabs-bar" class="flex bg-[#131822] p-1.5 rounded-2xl border border-white/[0.07] overflow-x-auto no-scrollbar gap-1">
+        <div id="modal-tabs-bar" class="w-full max-w-4xl mx-auto flex bg-[#131822] p-1.5 rounded-2xl border border-white/[0.07] overflow-x-auto no-scrollbar gap-1">
           <button id="mtab-summary" onclick="switchModalTab('summary')" class="flex-1 py-2 px-3 text-[11px] font-extrabold tab-pill-active rounded-xl transition-all duration-200 whitespace-nowrap">Ringkasan</button>
           <button id="mtab-stats" onclick="switchModalTab('stats')" class="flex-1 py-2 px-3 text-[11px] font-semibold tab-pill-inactive rounded-xl transition-all duration-200 whitespace-nowrap">Statistik</button>
           <button id="mtab-lineup" onclick="switchModalTab('lineup')" class="flex-1 py-2 px-3 text-[11px] font-semibold tab-pill-inactive rounded-xl transition-all duration-200 whitespace-nowrap">Lineup</button>
@@ -221,12 +221,12 @@
           <button id="mtab-h2h" onclick="switchModalTab('h2h')" class="flex-1 py-2 px-3 text-[11px] font-semibold tab-pill-inactive rounded-xl transition-all duration-200 whitespace-nowrap">Form & H2H</button>
         </div>
 
-        <div id="mcontent-summary" class="space-y-3"></div>
-        <div id="mcontent-stats" class="space-y-3 hidden"></div>
-        <div id="mcontent-lineup" class="space-y-3 hidden"></div>
-        <div id="mcontent-odds" class="space-y-3 hidden"></div>
-        <div id="mcontent-standings" class="space-y-3 hidden"></div>
-        <div id="mcontent-h2h" class="space-y-3 hidden"></div>
+        <div id="mcontent-summary" class="w-full max-w-4xl mx-auto space-y-3"></div>
+        <div id="mcontent-stats" class="w-full max-w-4xl mx-auto space-y-3 hidden"></div>
+        <div id="mcontent-lineup" class="w-full space-y-3 hidden"></div>
+        <div id="mcontent-odds" class="w-full max-w-4xl mx-auto space-y-3 hidden"></div>
+        <div id="mcontent-standings" class="w-full max-w-4xl mx-auto space-y-3 hidden"></div>
+        <div id="mcontent-h2h" class="w-full max-w-4xl mx-auto space-y-3 hidden"></div>
       </div>
 
     </div>
