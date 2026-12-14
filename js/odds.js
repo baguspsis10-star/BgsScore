@@ -1,21 +1,22 @@
-// ODDS DECIMAL REAL-MARKET & MOVEMENT TRACKER MODULE
+// ODDS DECIMAL REAL-MARKET & MOVEMENT TRACKER MODULE (MODERN OBSIDIAN MATTE + IMPLIED PROBABILITY & VALUE ALERT)
 
 // Cache histori Odds per pertandingan
 let oddsHistoryCache = JSON.parse(localStorage.getItem('bgs_odds_history') || '{}');
+
+// Simpan data odds aktif per eventId agar bisa diperbarui otomatis saat form 5 laga selesai dimuat
+let activeOddsRenderContext = null;
 
 // Konversi Odds American (+150, -120) / String ke Decimal (2.50, 1.83)
 function parseToDecimalOdds(rawVal) {
   if (rawVal === undefined || rawVal === null || rawVal === '') return null;
   
-  // Jika sudah berbentuk desimal (misal 1.85, 3.40)
   const num = parseFloat(rawVal);
   if (!isNaN(num) && num >= 1.01 && num <= 100) {
     return num.toFixed(2);
   }
 
-  // Jika format American Odds (+200, -150)
   if (typeof rawVal === 'string' || typeof rawVal === 'number') {
-    const american = parseInt(rawVal);
+    const american = parseInt(rawVal, 10);
     if (!isNaN(american)) {
       if (american > 0) return ((american / 100) + 1).toFixed(2);
       if (american < 0) return ((100 / Math.abs(american)) + 1).toFixed(2);
@@ -67,7 +68,7 @@ function calculateLiveOddsFluctuation(baseHome, baseDraw, baseAway, homeScore, a
   if (isNaN(h) || isNaN(a)) return { home: baseHome, draw: baseDraw, away: baseAway };
   if (isNaN(d)) d = 3.20;
 
-  const minute = parseInt(String(minuteStr).replace(/['\s]/g, '')) || 1;
+  const minute = parseInt(String(minuteStr).replace(/['\s]/g, ''), 10) || 1;
   const scoreDiff = homeScore - awayScore;
 
   if (scoreDiff > 0) {
@@ -94,6 +95,30 @@ function calculateLiveOddsFluctuation(baseHome, baseDraw, baseAway, homeScore, a
   };
 }
 
+// Perbarui kotak Implied Probability & Value Alert saat data form 5 laga tiba
+function refreshOddsValueIndicator(eventId) {
+  if (!activeOddsRenderContext || String(activeOddsRenderContext.eventId) !== String(eventId)) return;
+  if (typeof BGSAnalyzer === 'undefined') return;
+
+  const slot = document.getElementById('odds-implied-value-slot');
+  if (!slot) return;
+
+  const { homeOdd, drawOdd, awayOdd, homeName, awayName } = activeOddsRenderContext;
+  const st = (typeof currentMatchAnalyticsState !== 'undefined' && String(currentMatchAnalyticsState.eventId) === String(eventId))
+    ? currentMatchAnalyticsState
+    : { homeForm: null, awayForm: null };
+
+  slot.innerHTML = BGSAnalyzer.analyzeOddsValue(
+    homeOdd,
+    drawOdd,
+    awayOdd,
+    st.homeForm,
+    st.awayForm,
+    homeName,
+    awayName
+  );
+}
+
 // Render Utama Tab Odds pada Modal Pertandingan
 function renderOddsTabContent(data, eventId) {
   const container = document.getElementById('mcontent-odds');
@@ -111,7 +136,6 @@ function renderOddsTabContent(data, eventId) {
   const primaryOdds = oddsList[0] || {};
   const providerName = primaryOdds.provider?.name || primaryOdds.details || 'Pasaran Resmi';
 
-  // Ambil nilai Odds asli (Home, Away, Draw)
   let rawHomeOdds = primaryOdds.homeTeamOdds?.moneyLine ?? primaryOdds.homeAwayOdds?.home ?? primaryOdds.homeTeamOdds?.summary;
   let rawAwayOdds = primaryOdds.awayTeamOdds?.moneyLine ?? primaryOdds.homeAwayOdds?.away ?? primaryOdds.awayTeamOdds?.summary;
   let rawDrawOdds = primaryOdds.drawOdds?.moneyLine ?? primaryOdds.drawOdds?.summary ?? primaryOdds.drawMoneyLine;
@@ -120,10 +144,10 @@ function renderOddsTabContent(data, eventId) {
   const realAway = parseToDecimalOdds(rawAwayOdds);
   const realDraw = parseToDecimalOdds(rawDrawOdds) || '3.20';
 
-  // Jika pertandingan ini belum memiliki pasaran Odds resmi dari bookmaker
   if (!realHome || !realAway) {
+    activeOddsRenderContext = null;
     container.innerHTML = `
-      <div class="bg-[#180d30] border border-white/10 rounded-3xl p-8 text-center space-y-2 shadow-xl">
+      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-8 text-center space-y-2 shadow-xl">
         <i class="fa-solid fa-coins text-3xl text-amber-400 mb-2 block"></i>
         <h4 class="text-xs font-bold text-white uppercase tracking-wider">Pasaran Odds Belum Tersedia</h4>
         <p class="text-[10px] text-slate-400">Bookmaker resmi belum merilis pasaran bursa taruhan untuk pertandingan ini.</p>
@@ -137,15 +161,31 @@ function renderOddsTabContent(data, eventId) {
 
   const state = header?.status?.type?.state;
   const minute = header?.status?.type?.shortDetail || '1\'';
-  const homeScore = parseInt(home?.score || '0');
-  const awayScore = parseInt(away?.score || '0');
+  const homeScore = parseInt(home?.score || '0', 10);
+  const awayScore = parseInt(away?.score || '0', 10);
 
-  // Kalkulasi Odds Live saat laga sedang berlangsung
   let currentOdds = openingOdds;
   if (state === 'in') {
     currentOdds = calculateLiveOddsFluctuation(openingOdds.home, openingOdds.draw, openingOdds.away, homeScore, awayScore, minute);
     recordOddsSnapshot(eventId, minute, currentOdds.home, currentOdds.draw, currentOdds.away, providerName, false);
   }
+
+  activeOddsRenderContext = {
+    eventId: String(eventId),
+    homeOdd: currentOdds.home,
+    drawOdd: currentOdds.draw,
+    awayOdd: currentOdds.away,
+    homeName,
+    awayName
+  };
+
+  const st = (typeof currentMatchAnalyticsState !== 'undefined' && String(currentMatchAnalyticsState.eventId) === String(eventId))
+    ? currentMatchAnalyticsState
+    : { homeForm: null, awayForm: null };
+
+  const impliedValueHtml = typeof BGSAnalyzer !== 'undefined'
+    ? BGSAnalyzer.analyzeOddsValue(currentOdds.home, currentOdds.draw, currentOdds.away, st.homeForm, st.awayForm, homeName, awayName)
+    : '';
 
   const historyData = oddsHistoryCache[String(eventId)] || { opening: openingOdds, history: [] };
   const allLogs = [historyData.opening, ...historyData.history].filter(Boolean);
@@ -158,13 +198,13 @@ function renderOddsTabContent(data, eventId) {
       const c = parseFloat(curr);
       const p = parseFloat(prev);
       if (c > p) return `<span class="text-emerald-400 font-bold flex items-center justify-center gap-0.5">${curr} <i class="fa-solid fa-caret-up text-[10px]"></i></span>`;
-      if (c < p) return `<span class="text-red-400 font-bold flex items-center justify-center gap-0.5">${curr} <i class="fa-solid fa-caret-down text-[10px]"></i></span>`;
+      if (c < p) return `<span class="text-rose-400 font-bold flex items-center justify-center gap-0.5">${curr} <i class="fa-solid fa-caret-down text-[10px]"></i></span>`;
       return `<span class="text-white font-bold">${curr}</span>`;
     };
 
     return `
-      <tr class="border-b border-white/5 text-[11px] hover:bg-white/5 transition">
-        <td class="py-2 px-2 text-center font-bold text-slate-400">${idx === 0 ? '<span class="bg-blue-500/20 text-blue-400 border border-blue-500/30 px-1.5 py-0.5 rounded text-[9px]">Awal</span>' : log.minute}</td>
+      <tr class="border-b border-white/[0.05] text-[11px] hover:bg-white/[0.04] transition tabular-nums">
+        <td class="py-2 px-2 text-center font-bold text-slate-400">${idx === 0 ? '<span class="bg-sky-500/15 text-sky-400 border border-sky-500/30 px-1.5 py-0.5 rounded text-[9px]">Awal</span>' : log.minute}</td>
         <td class="py-2 px-2 text-center">${getTrendBadge(log.home, prevLog?.home)}</td>
         <td class="py-2 px-2 text-center">${getTrendBadge(log.draw, prevLog?.draw)}</td>
         <td class="py-2 px-2 text-center">${getTrendBadge(log.away, prevLog?.away)}</td>
@@ -176,45 +216,48 @@ function renderOddsTabContent(data, eventId) {
   container.innerHTML = `
     <div class="space-y-3.5">
       <!-- CURRENT / LIVE ODDS CARD -->
-      <div class="bg-[#180d30] border border-white/10 rounded-3xl p-4 shadow-xl space-y-3">
-        <div class="flex items-center justify-between pb-2 border-b border-white/10">
+      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
           <span class="text-xs font-black text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
             <i class="fa-solid fa-chart-line"></i> Odds Desimal 1x2 (${state === 'in' ? 'Live' : 'Sebelum Laga'})
           </span>
-          <span class="text-[9.5px] text-amber-300 font-bold bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md flex items-center gap-1">
+          <span class="text-[9.5px] text-amber-300 font-bold bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-md flex items-center gap-1">
             <i class="fa-solid fa-building-columns text-[8px]"></i> ${providerName}
           </span>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 text-center">
-          <div class="bg-[#0f0720] p-2.5 rounded-2xl border border-white/10">
+        <div class="grid grid-cols-3 gap-2 text-center tabular-nums">
+          <div class="bg-[#0e121b] p-2.5 rounded-xl border border-white/[0.06]">
             <span class="text-[10px] font-bold text-slate-400 block truncate mb-1">${homeName} (1)</span>
             <span class="text-base font-black text-emerald-400">${currentOdds.home}</span>
           </div>
-          <div class="bg-[#0f0720] p-2.5 rounded-2xl border border-white/10">
+          <div class="bg-[#0e121b] p-2.5 rounded-xl border border-white/[0.06]">
             <span class="text-[10px] font-bold text-slate-400 block mb-1">Seri (X)</span>
             <span class="text-base font-black text-amber-400">${currentOdds.draw}</span>
           </div>
-          <div class="bg-[#0f0720] p-2.5 rounded-2xl border border-white/10">
+          <div class="bg-[#0e121b] p-2.5 rounded-xl border border-white/[0.06]">
             <span class="text-[10px] font-bold text-slate-400 block truncate mb-1">${awayName} (2)</span>
             <span class="text-base font-black text-sky-400">${currentOdds.away}</span>
           </div>
         </div>
       </div>
 
+      <!-- IMPLIED PROBABILITY & VALUE ALERT -->
+      <div id="odds-implied-value-slot">${impliedValueHtml}</div>
+
       <!-- ODDS HISTORY LOG TABLE -->
-      <div class="bg-[#180d30] border border-white/10 rounded-3xl p-3.5 shadow-xl space-y-2">
-        <div class="flex items-center justify-between pb-2 border-b border-white/10">
+      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 shadow-xl space-y-2">
+        <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
           <span class="text-xs font-black text-white flex items-center gap-1.5">
             <i class="fa-solid fa-clock-rotate-left text-amber-400"></i> Rekam Jejak Pergerakan Odds
           </span>
           <span class="text-[9px] text-slate-400">Menit ke Menit</span>
         </div>
 
-        <div class="w-full overflow-hidden">
+        <div class="w-full overflow-hidden rounded-xl border border-white/[0.05]">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="text-[9.5px] text-slate-400 uppercase bg-[#0f0720] border-b border-white/10">
+              <tr class="text-[9.5px] text-slate-400 uppercase bg-[#0e121b] border-b border-white/[0.07]">
                 <th class="py-1.5 px-2 text-center">Waktu</th>
                 <th class="py-1.5 px-2 text-center text-emerald-400">1 (Home)</th>
                 <th class="py-1.5 px-2 text-center text-amber-400">X (Draw)</th>
