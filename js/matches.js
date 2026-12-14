@@ -1,4 +1,104 @@
-// MATCHES & MATCH CARDS MODULE - MODERN OBSIDIAN MATTE CARDS + SKELETON LOADING
+// MATCHES & MATCH CARDS MODULE - MODERN OBSIDIAN MATTE CARDS + SKELETON LOADING + UPCOMING RANK BADGE
+
+// Cache peringkat klasemen per liga: { [leagueId]: { byId: { teamId: rank }, byName: { normalizedName: rank } } }
+const leagueRankCache = {};
+const leagueRankPending = {};
+
+function normalizeRankTeamName(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\b(fc|cf|sc|ac|as|afc|fk|sk|bk|if|ik|cd|ud|rcd|sd|ca|club|united|city|sporting|athletic|atletico|real|inter|borussia|bayer|psv|az|rb)\b/g, '')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+}
+
+// Ambil peringkat dari cache atau properti event jika sudah tersedia
+function getCachedTeamRank(leagueId, competitor) {
+  if (!competitor) return null;
+
+  // 1. Cek jika API scoreboard langsung menyertakan rank
+  const directRank = competitor.curatedRank?.current || competitor.rank;
+  if (directRank && Number(directRank) > 0 && Number(directRank) < 99) {
+    return Number(directRank);
+  }
+
+  // 2. Cek dari cache klasemen liga
+  const cache = leagueRankCache[leagueId];
+  if (!cache) return null;
+
+  const teamId = String(competitor.team?.id || '');
+  if (teamId && cache.byId[teamId]) return cache.byId[teamId];
+
+  const candidates = [
+    competitor.team?.displayName,
+    competitor.team?.shortDisplayName,
+    competitor.team?.name
+  ];
+  for (const raw of candidates) {
+    const norm = normalizeRankTeamName(raw);
+    if (norm && cache.byName[norm]) return cache.byName[norm];
+  }
+
+  return null;
+}
+
+// Ambil data klasemen di background lalu perbarui badge peringkat pada kartu upcoming yang tampil
+async function ensureLeagueRanks(leagueId) {
+  if (!leagueId || leagueRankCache[leagueId] || leagueRankPending[leagueId]) return;
+  if (typeof fetchStandings !== 'function') return;
+
+  leagueRankPending[leagueId] = true;
+  try {
+    const data = await fetchStandings(leagueId);
+    const byId = {};
+    const byName = {};
+
+    const parseEntries = (entries) => {
+      if (!Array.isArray(entries)) return;
+      entries.forEach((entry, idx) => {
+        const team = entry.team || {};
+        let rankVal = idx + 1;
+        if (Array.isArray(entry.stats)) {
+          const rankStat = entry.stats.find(s => s.name === 'rank' || s.type === 'rank');
+          if (rankStat && Number(rankStat.value) > 0) rankVal = Number(rankStat.value);
+        } else if (entry.rank && Number(entry.rank) > 0) {
+          rankVal = Number(entry.rank);
+        }
+
+        if (team.id) byId[String(team.id)] = rankVal;
+        [team.displayName, team.shortDisplayName, team.name].forEach(n => {
+          const norm = normalizeRankTeamName(n);
+          if (norm) byName[norm] = rankVal;
+        });
+      });
+    };
+
+    if (data?.children?.length) {
+      data.children.forEach(group => parseEntries(group?.standings?.entries));
+    } else if (data?.standings?.entries) {
+      parseEntries(data.standings.entries);
+    } else if (Array.isArray(data)) {
+      parseEntries(data);
+    }
+
+    leagueRankCache[leagueId] = { byId, byName };
+
+    // Update semua badge yang menunggu liga ini di DOM
+    document.querySelectorAll(`[data-rank-league="${leagueId}"]`).forEach(badge => {
+      const tId = badge.getAttribute('data-rank-team-id') || '';
+      const tName = badge.getAttribute('data-rank-team-name') || '';
+      const rank = (tId && byId[tId]) || (tName && byName[tName]) || null;
+      if (rank) {
+        badge.textContent = `#${rank}`;
+        badge.classList.remove('hidden');
+      }
+    });
+  } catch (err) {
+    // Abaikan diam-diam untuk turnamen sistem gugur tanpa klasemen
+  } finally {
+    delete leagueRankPending[leagueId];
+  }
+}
 
 // Check if Match is Favorited
 function isFavorite(eventId) {
@@ -184,7 +284,7 @@ function renderMatchesSkeleton(targetContainerId, count = 4) {
   container.innerHTML = Array(count).fill(skeletonCard).join('');
 }
 
-// Render Match Cards dengan Nama Klub di Bawah Logo
+// Render Match Cards dengan Nama Klub di Bawah Logo + Angka Klasemen di Laga Upcoming
 function renderMatchesCards(targetContainerId, events, showLeagueBadge = false, customVariant = null) {
   const container = document.getElementById(targetContainerId);
   if (!container) return;
@@ -200,6 +300,7 @@ function renderMatchesCards(targetContainerId, events, showLeagueBadge = false, 
   }
 
   const sortedEvents = sortEventsByFavoriteAndDate([...events]);
+  const leaguesToFetchRanks = new Set();
 
   sortedEvents.forEach(event => {
     const comp = event.competitions[0];
@@ -220,6 +321,35 @@ function renderMatchesCards(targetContainerId, events, showLeagueBadge = false, 
     
     const formattedTime = formatLocalDate(event.date);
     const favorited = isFavorite(event.id);
+    const leagueId = event.leagueId || 'idn.1';
+
+    // Resolusi peringkat klasemen untuk laga upcoming
+    let homeRankBadgeHtml = '';
+    let awayRankBadgeHtml = '';
+    if (isPre) {
+      const homeRank = getCachedTeamRank(leagueId, home);
+      const awayRank = getCachedTeamRank(leagueId, away);
+      const homeNorm = normalizeRankTeamName(home?.team?.displayName || home?.team?.shortDisplayName || home?.team?.name);
+      const awayNorm = normalizeRankTeamName(away?.team?.displayName || away?.team?.shortDisplayName || away?.team?.name);
+
+      if (!leagueRankCache[leagueId] && (!homeRank || !awayRank)) {
+        leaguesToFetchRanks.add(leagueId);
+      }
+
+      homeRankBadgeHtml = `
+        <span data-rank-league="${leagueId}" data-rank-team-id="${home?.team?.id || ''}" data-rank-team-name="${homeNorm}"
+          class="${homeRank ? '' : 'hidden'} absolute -top-1 -right-3.5 text-[9px] font-extrabold tabular-nums px-1.5 py-0.2 rounded-md bg-[#0e121b] text-emerald-400 border border-emerald-500/35 shadow-sm leading-tight">
+          ${homeRank ? '#' + homeRank : ''}
+        </span>
+      `;
+
+      awayRankBadgeHtml = `
+        <span data-rank-league="${leagueId}" data-rank-team-id="${away?.team?.id || ''}" data-rank-team-name="${awayNorm}"
+          class="${awayRank ? '' : 'hidden'} absolute -top-1 -right-3.5 text-[9px] font-extrabold tabular-nums px-1.5 py-0.2 rounded-md bg-[#0e121b] text-sky-400 border border-sky-500/35 shadow-sm leading-tight">
+          ${awayRank ? '#' + awayRank : ''}
+        </span>
+      `;
+    }
 
     const eventIdStr = String(event.id);
     const hasRecentGoal = recentGoalCache[eventIdStr] && ((Date.now() - recentGoalCache[eventIdStr]) < 30000);
@@ -252,7 +382,7 @@ function renderMatchesCards(targetContainerId, events, showLeagueBadge = false, 
     
     card.onclick = (e) => {
       e.stopPropagation();
-      openMatchDetail(event.leagueId || 'idn.1', event.id, event.leagueName || 'Detail');
+      openMatchDetail(leagueId, event.id, event.leagueName || 'Detail');
     };
 
     card.innerHTML = `
@@ -277,11 +407,14 @@ function renderMatchesCards(targetContainerId, events, showLeagueBadge = false, 
         </div>
       </div>
 
-      <!-- MAIN TEAMS (LOGO ATAS, NAMA BAWAH) & SCORE BLOCK -->
+      <!-- MAIN TEAMS (LOGO ATAS + RANK BADGE, NAMA BAWAH) & SCORE BLOCK -->
       <div class="flex items-center justify-between gap-2 pt-0.5">
         <!-- HOME TEAM -->
         <div class="flex flex-col items-center justify-center gap-1.5 w-[35%] min-w-0 text-center">
-          <img src="${homeLogo}" loading="lazy" class="w-12 h-12 sm:w-[52px] sm:h-[52px] object-contain shrink-0" alt="" onerror="this.onerror=null; this.src='${PLAIN_SHIELD_LOGO}';">
+          <div class="relative inline-flex items-center justify-center">
+            <img src="${homeLogo}" loading="lazy" class="w-12 h-12 sm:w-[52px] sm:h-[52px] object-contain shrink-0" alt="" onerror="this.onerror=null; this.src='${PLAIN_SHIELD_LOGO}';">
+            ${homeRankBadgeHtml}
+          </div>
           <span class="font-bold text-[11px] sm:text-xs leading-tight text-slate-100 line-clamp-2 w-full">
             ${home?.team?.shortDisplayName || home?.team?.displayName || ''}${homeFav ? ' <i class="fa-solid fa-star text-amber-400 text-[8px] align-middle"></i>' : ''}
           </span>
@@ -298,7 +431,10 @@ function renderMatchesCards(targetContainerId, events, showLeagueBadge = false, 
 
         <!-- AWAY TEAM -->
         <div class="flex flex-col items-center justify-center gap-1.5 w-[35%] min-w-0 text-center">
-          <img src="${awayLogo}" loading="lazy" class="w-12 h-12 sm:w-[52px] sm:h-[52px] object-contain shrink-0" alt="" onerror="this.onerror=null; this.src='${PLAIN_SHIELD_LOGO}';">
+          <div class="relative inline-flex items-center justify-center">
+            <img src="${awayLogo}" loading="lazy" class="w-12 h-12 sm:w-[52px] sm:h-[52px] object-contain shrink-0" alt="" onerror="this.onerror=null; this.src='${PLAIN_SHIELD_LOGO}';">
+            ${awayRankBadgeHtml}
+          </div>
           <span class="font-bold text-[11px] sm:text-xs leading-tight text-slate-100 line-clamp-2 w-full">
             ${away?.team?.shortDisplayName || away?.team?.displayName || ''}${awayFav ? ' <i class="fa-solid fa-star text-amber-400 text-[8px] align-middle"></i>' : ''}
           </span>
@@ -307,6 +443,9 @@ function renderMatchesCards(targetContainerId, events, showLeagueBadge = false, 
     `;
     container.appendChild(card);
   });
+
+  // Muat peringkat klasemen untuk liga yang memiliki laga upcoming
+  leaguesToFetchRanks.forEach(lId => ensureLeagueRanks(lId));
 }
 
 // Fitur Bagikan Kartu Skor (Web Share API + Fallback Salin Clipboard)
