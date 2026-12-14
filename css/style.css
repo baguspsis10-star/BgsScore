@@ -124,8 +124,33 @@ main div.bg-white,
   border-left: 3px solid #6366f1 !important;
 }
 
-/* MODAL OVERLAY & CONTAINER */
-#detail-modal > div,
+/* MODAL MATCH DETAIL FULL SCREEN */
+#detail-modal {
+  padding: 0 !important;
+}
+#detail-modal > div {
+  background-color: var(--bg-base) !important;
+  border: none !important;
+  border-radius: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  color: var(--text-primary) !important;
+  box-shadow: none !important;
+}
+
+/* LINEUP FULL SCREEN EXPANSION */
+#modal-data-container.lineup-fullscreen-mode {
+  padding-left: 0.5rem !important;
+  padding-right: 0.5rem !important;
+}
+#modal-data-container.lineup-fullscreen-mode #mcontent-lineup {
+  max-width: none !important;
+  width: 100% !important;
+}
+
+/* MODAL OVERLAY & CONTAINER LAINNYA */
 #team-detail-modal > div,
 #league-modal > div,
 #settings-modal > div {
@@ -143,6 +168,21 @@ main div.bg-white,
   background-color: var(--bg-surface) !important;
   border-color: var(--border-subtle) !important;
   color: var(--text-primary) !important;
+}
+
+/* SOROTAN BAYANGAN BARIS HOME & AWAY DI KLASEMEN */
+.standings-row-home {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0.08) 65%, rgba(19, 24, 34, 0.96) 100%) !important;
+  box-shadow: 0 6px 22px rgba(16, 185, 129, 0.28), inset 0 0 0 1px rgba(52, 211, 153, 0.45) !important;
+  position: relative;
+  z-index: 2;
+}
+
+.standings-row-away {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.22) 0%, rgba(56, 189, 248, 0.08) 65%, rgba(19, 24, 34, 0.96) 100%) !important;
+  box-shadow: 0 6px 22px rgba(56, 189, 248, 0.28), inset 0 0 0 1px rgba(56, 189, 248, 0.45) !important;
+  position: relative;
+  z-index: 2;
 }
 
 /* TOMBOL PILL TAB MODAL */
