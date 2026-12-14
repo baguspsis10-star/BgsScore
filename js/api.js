@@ -1,5 +1,5 @@
 // ==========================================
-// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA PHOTO LOADER + AUTO-SETTLE + FLOATING SYNC + SMART H2H)
+// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA PHOTO LOADER + AUTO-SETTLE + FLOATING SYNC + ALL-COMPETITION FORM & H2H WITH LOGOS)
 // ==========================================
 
 // URL Backend Replit BRI Liga 1 (Fallback / Legacy Reference)
@@ -984,15 +984,88 @@ async function fetchFavoritedMatchesStructured() {
   }
 }
 
-// 7. Fetch Riwayat Pertandingan Selesai Tim (Multi-Musim untuk Form 5 Laga & H2H)
+// Helper Ekstrak Nama Turnamen dari Event ESPN (Liga, Cup, UCL, UEL, dll.)
+function extractMatchCompetitionName(m) {
+  const comp = m.competitions?.[0] || m;
+  let extractedSlug =
+    m.league?.slug ||
+    comp?.league?.slug ||
+    m.season?.slug ||
+    m.leagueId ||
+    '';
+
+  if (!extractedSlug && m.uid) {
+    const uidMatch = String(m.uid).match(/~l:([^~]+)/);
+    if (uidMatch) extractedSlug = uidMatch[1];
+  }
+
+  let rawName =
+    m.leagueName ||
+    m.league?.abbreviation ||
+    m.league?.shortName ||
+    m.league?.name ||
+    comp?.league?.name ||
+    m.season?.name ||
+    '';
+
+  if (typeof LEAGUES !== 'undefined' && Array.isArray(LEAGUES)) {
+    const found = LEAGUES.find(l =>
+      (extractedSlug && (l.id === extractedSlug || extractedSlug.startsWith(l.id + '.'))) ||
+      (rawName && l.name.toLowerCase() === rawName.toLowerCase())
+    );
+    if (found?.name) return found.name;
+  }
+
+  if (rawName) return rawName;
+
+  if (extractedSlug) {
+    const slugMap = {
+      'uefa.champions': 'UEFA Champions League',
+      'uefa.europa': 'UEFA Europa League',
+      'uefa.europa.conf': 'Conference League',
+      'eng.fa': 'FA Cup',
+      'eng.league_cup': 'EFL Cup',
+      'esp.copa_del_rey': 'Copa del Rey',
+      'ita.coppa_italia': 'Coppa Italia',
+      'ger.dfb_pokal': 'DFB-Pokal',
+      'fra.coupe_de_france': 'Coupe de France'
+    };
+    if (slugMap[extractedSlug]) return slugMap[extractedSlug];
+    return extractedSlug
+      .split(/[._-]/)
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+
+  return 'Kompetisi Resmi';
+}
+
+// Helper Resolusi Logo Klub Aman
+function resolveMatchTeamLogo(teamObj) {
+  if (!teamObj) return 'https://a.espncdn.com/i/teamlogos/soccer/500/default-team-logo-500.png';
+  if (typeof getTeamLogo === 'function') {
+    const url = getTeamLogo(teamObj);
+    if (url) return url;
+  }
+  return teamObj.logo || teamObj.logos?.[0]?.href || 'https://a.espncdn.com/i/teamlogos/soccer/500/default-team-logo-500.png';
+}
+
+// 7. Fetch Riwayat Pertandingan Selesai Tim (SEMUA KOMPETISI: Liga, Cup, UCL, dll.)
 async function fetchTeamFinishedSchedulePool(leagueId, teamId) {
+  if (!teamId) return [];
   const currentYear = new Date().getFullYear();
-  const slug = (leagueId && leagueId !== 'all') ? leagueId : 'all';
+
+  // Gunakan slug 'all' agar semua kompetisi (Liga domestik, Cup, UCL, UEL, Super Cup) ikut tertarik
   const urls = [
-    `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${teamId}/schedule`,
-    `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${teamId}/schedule?season=${currentYear - 1}`,
-    `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${teamId}/schedule?season=${currentYear - 2}`
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule`,
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule?season=${currentYear - 1}`,
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule?season=${currentYear - 2}`
   ];
+
+  // Tambahkan fallback spesifik liga jika tersedia
+  if (leagueId && leagueId !== 'all') {
+    urls.push(`https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueId}/teams/${teamId}/schedule`);
+  }
 
   const results = await Promise.all(urls.map(async (url) => {
     try {
@@ -1009,7 +1082,12 @@ async function fetchTeamFinishedSchedulePool(leagueId, teamId) {
   results.flat().forEach(e => {
     const state = e.competitions?.[0]?.status?.type?.state || e.status?.type?.state;
     if (state === 'post') {
-      combinedMap.set(String(e.id), e);
+      const idKey = String(e.id);
+      const existing = combinedMap.get(idKey);
+      // Prioritaskan objek event yang memiliki informasi nama liga/turnamen lebih lengkap
+      if (!existing || (!existing.league && e.league)) {
+        combinedMap.set(idKey, e);
+      }
     }
   });
 
@@ -1026,14 +1104,8 @@ async function fetchTeamRecentMatches(leagueId, teamId) {
   }
 }
 
-// Helper Fallback Blok Form 5 Laga Terakhir (jika renderFormBlock global tidak tersedia)
+// Helper Render Baris Form 5 Laga Terakhir (Dengan Logo Klub + Nama Turnamen + Tanggal + Monokrom Elegan)
 function buildSafeFormBlockHtml(teamName, matches, teamId) {
-  if (typeof renderFormBlock === 'function') {
-    try {
-      return renderFormBlock(teamName, matches, teamId);
-    } catch (e) {}
-  }
-
   if (!Array.isArray(matches) || matches.length === 0) {
     return `
       <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 text-xs text-slate-400">
@@ -1042,7 +1114,8 @@ function buildSafeFormBlockHtml(teamName, matches, teamId) {
     `;
   }
 
-  const rows = matches.slice(0, 5).map(m => {
+  // Ringkasan strip M/S/K mini di header klub
+  const formPills = matches.slice(0, 5).map(m => {
     const comp = m.competitions?.[0] || m;
     const hTeam = comp.competitors?.find(c => c.homeAway === 'home') || comp.competitors?.[0];
     const aTeam = comp.competitors?.find(c => c.homeAway === 'away') || comp.competitors?.[1];
@@ -1052,26 +1125,77 @@ function buildSafeFormBlockHtml(teamName, matches, teamId) {
     const myGoals = isHome ? hScore : aScore;
     const oppGoals = isHome ? aScore : hScore;
 
-    let badge = '<span class="w-5 h-5 rounded-md bg-slate-600/40 text-slate-300 font-black text-[10px] flex items-center justify-center">S</span>';
     if (myGoals > oppGoals) {
-      badge = '<span class="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/35 font-black text-[10px] flex items-center justify-center">M</span>';
+      return `<span class="w-4 h-4 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 text-[9px] font-extrabold flex items-center justify-center">M</span>`;
+    }
+    if (myGoals < oppGoals) {
+      return `<span class="w-4 h-4 rounded bg-rose-500/15 text-rose-400 border border-rose-500/25 text-[9px] font-extrabold flex items-center justify-center">K</span>`;
+    }
+    return `<span class="w-4 h-4 rounded bg-white/[0.06] text-slate-300 border border-white/[0.08] text-[9px] font-extrabold flex items-center justify-center">S</span>`;
+  }).join('');
+
+  const rows = matches.slice(0, 5).map(m => {
+    const comp = m.competitions?.[0] || m;
+    const hTeam = comp.competitors?.find(c => c.homeAway === 'home') || comp.competitors?.[0];
+    const aTeam = comp.competitors?.find(c => c.homeAway === 'away') || comp.competitors?.[1];
+    const hScore = parseInt(hTeam?.score?.value ?? hTeam?.score ?? '0', 10);
+    const aScore = parseInt(aTeam?.score?.value ?? aTeam?.score ?? '0', 10);
+
+    const hLogo = resolveMatchTeamLogo(hTeam?.team);
+    const aLogo = resolveMatchTeamLogo(aTeam?.team);
+    const hName = hTeam?.team?.shortDisplayName || hTeam?.team?.displayName || 'Home';
+    const aName = aTeam?.team?.shortDisplayName || aTeam?.team?.displayName || 'Away';
+
+    const compName = extractMatchCompetitionName(m);
+    const dateLabel = typeof formatLocalDate === 'function'
+      ? formatLocalDate(m.date).split('•')[0].trim()
+      : (m.date || '').split('T')[0];
+
+    const isHome = String(hTeam?.team?.id) === String(teamId);
+    const myGoals = isHome ? hScore : aScore;
+    const oppGoals = isHome ? aScore : hScore;
+
+    let badge = '<span class="w-5 h-5 rounded-md bg-white/[0.06] text-slate-300 border border-white/[0.08] font-bold text-[10px] flex items-center justify-center shrink-0">S</span>';
+    if (myGoals > oppGoals) {
+      badge = '<span class="w-5 h-5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-bold text-[10px] flex items-center justify-center shrink-0">M</span>';
     } else if (myGoals < oppGoals) {
-      badge = '<span class="w-5 h-5 rounded-md bg-rose-500/20 text-rose-400 border border-rose-500/35 font-black text-[10px] flex items-center justify-center">K</span>';
+      badge = '<span class="w-5 h-5 rounded-md bg-rose-500/15 text-rose-400 border border-rose-500/25 font-bold text-[10px] flex items-center justify-center shrink-0">K</span>';
     }
 
     return `
-      <div class="flex items-center justify-between py-1.5 px-2 bg-[#0e121b] rounded-xl border border-white/[0.05] text-[11px] tabular-nums">
-        <span class="text-slate-200 font-semibold truncate w-[38%] text-right">${hTeam?.team?.shortDisplayName || ''}</span>
-        <span class="px-2 py-0.5 rounded bg-white/[0.06] font-extrabold text-white">${hScore} - ${aScore}</span>
-        <span class="text-slate-200 font-semibold truncate w-[38%] text-left">${aTeam?.team?.shortDisplayName || ''}</span>
-        ${badge}
+      <div class="bg-[#0e121b] px-2.5 py-2 rounded-xl border border-white/[0.05] space-y-1.5">
+        <div class="flex items-center justify-between text-[9.5px] text-slate-500">
+          <span class="font-semibold text-slate-400 truncate max-w-[68%]">${compName}</span>
+          <span class="tabular-nums shrink-0">${dateLabel}</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+          <div class="flex items-center justify-end gap-1.5 flex-1 min-w-0">
+            <span class="${isHome ? 'font-bold text-white' : 'font-medium text-slate-300'} truncate text-right">${hName}</span>
+            <img src="${hLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0" alt="">
+          </div>
+
+          <span class="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.07] font-extrabold text-slate-100 text-[11px] shrink-0">
+            ${hScore} - ${aScore}
+          </span>
+
+          <div class="flex items-center justify-start gap-1.5 flex-1 min-w-0">
+            <img src="${aLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0" alt="">
+            <span class="${!isHome ? 'font-bold text-white' : 'font-medium text-slate-300'} truncate text-left">${aName}</span>
+          </div>
+
+          ${badge}
+        </div>
       </div>
     `;
   }).join('');
 
   return `
-    <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-      <div class="text-xs font-extrabold text-white">${teamName}</div>
+    <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
+      <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
+        <span class="text-xs font-bold text-white truncate">${teamName}</span>
+        <div class="flex items-center gap-1 shrink-0">${formPills}</div>
+      </div>
       <div class="space-y-1.5">${rows}</div>
     </div>
   `;
@@ -1091,10 +1215,8 @@ function resolveHeadToHeadMatches(rawH2h, schedulePool, homeTeamId, awayTeamId) 
     });
   }
 
-  // Filter pertemuan valid yang melibatkan kedua tim
   const hId = String(homeTeamId || '');
   const aId = String(awayTeamId || '');
-
   const extractCompetitors = (m) => m.competitions?.[0]?.competitors || m.competitors || [];
 
   let validMatches = normalized.filter(m => {
@@ -1104,7 +1226,6 @@ function resolveHeadToHeadMatches(rawH2h, schedulePool, homeTeamId, awayTeamId) 
     return ids.includes(hId) && ids.includes(aId);
   });
 
-  // Fallback otomatis: ambil dari riwayat jadwal tim multi-musim jika ESPN summary kosong
   if (validMatches.length === 0 && Array.isArray(schedulePool) && schedulePool.length > 0) {
     validMatches = schedulePool.filter(m => {
       const comps = extractCompetitors(m);
@@ -1114,7 +1235,6 @@ function resolveHeadToHeadMatches(rawH2h, schedulePool, homeTeamId, awayTeamId) 
     });
   }
 
-  // Deduplikasi & urutkan terbaru
   const uniqueMap = new Map();
   validMatches.forEach((m, idx) => {
     const key = String(m.id || `${m.date}_${idx}`);
@@ -1126,12 +1246,11 @@ function resolveHeadToHeadMatches(rawH2h, schedulePool, homeTeamId, awayTeamId) 
     .slice(0, 6);
 }
 
-// 8. Fetch dan Render Bagian Form & Head to Head (H2H) Tanpa Menimpa Kartu Analitik
+// 8. Fetch dan Render Bagian Form & Head to Head (H2H) Dengan Logo Klub & Nama Turnamen
 async function fetchFormAndH2H(leagueId, homeTeamId, awayTeamId, homeName, awayName, h2hEvents) {
   const container = document.getElementById('mcontent-h2h');
   if (!container) return;
 
-  // Gunakan sub-kontainer khusus agar #bgs-analyzer-form-box di bagian atas tetap aman
   let subContainer = document.getElementById('bgs-h2h-subcontainer');
   if (!subContainer) {
     subContainer = document.createElement('div');
@@ -1162,10 +1281,10 @@ async function fetchFormAndH2H(leagueId, homeTeamId, awayTeamId, homeName, awayN
       h2hHtml = `
         <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
           <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
-            <h4 class="text-xs font-extrabold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-handshake text-emerald-400"></i> Pertemuan Head to Head
+            <h4 class="text-xs font-bold text-white flex items-center gap-1.5">
+              <i class="fa-solid fa-handshake text-slate-400 text-[11px]"></i> Pertemuan Head to Head
             </h4>
-            <span class="text-[9.5px] text-slate-400">${resolvedH2H.length} pertemuan terakhir</span>
+            <span class="text-[9.5px] text-slate-500">${resolvedH2H.length} pertemuan</span>
           </div>
           <div class="space-y-1.5">
             ${resolvedH2H.map(m => {
@@ -1174,15 +1293,34 @@ async function fetchFormAndH2H(leagueId, homeTeamId, awayTeamId, homeName, awayN
               const aTeam = comps.find(c => c.homeAway === 'away') || comps[1];
               const hScore = hTeam?.score?.value ?? hTeam?.score ?? '0';
               const aScore = aTeam?.score?.value ?? aTeam?.score ?? '0';
-              const matchDate = typeof formatLocalDate === 'function' ? formatLocalDate(m.date) : (m.date || '').split('T')[0];
+              const hLogo = resolveMatchTeamLogo(hTeam?.team);
+              const aLogo = resolveMatchTeamLogo(aTeam?.team);
+              const compName = extractMatchCompetitionName(m);
+              const matchDate = typeof formatLocalDate === 'function'
+                ? formatLocalDate(m.date).split('•')[0].trim()
+                : (m.date || '').split('T')[0];
 
               return `
-                <div class="bg-[#0e121b] p-2.5 rounded-xl border border-white/[0.05] flex items-center justify-between text-xs tabular-nums">
-                  <span class="text-[9.5px] text-slate-400 w-[30%] truncate">${matchDate}</span>
-                  <div class="flex items-center justify-center gap-1.5 w-[70%]">
-                    <span class="font-semibold text-slate-200 text-right truncate w-5/12">${hTeam?.team?.shortDisplayName || hTeam?.team?.displayName || ''}</span>
-                    <span class="font-extrabold bg-white/[0.08] px-2 py-0.5 rounded text-emerald-400 text-[11px]">${hScore} - ${aScore}</span>
-                    <span class="font-semibold text-slate-200 text-left truncate w-5/12">${aTeam?.team?.shortDisplayName || aTeam?.team?.displayName || ''}</span>
+                <div class="bg-[#0e121b] px-2.5 py-2 rounded-xl border border-white/[0.05] space-y-1.5">
+                  <div class="flex items-center justify-between text-[9.5px] text-slate-500">
+                    <span class="font-semibold text-slate-400 truncate max-w-[68%]">${compName}</span>
+                    <span class="tabular-nums shrink-0">${matchDate}</span>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                    <div class="flex items-center justify-end gap-1.5 flex-1 min-w-0">
+                      <span class="font-semibold text-slate-200 truncate text-right">${hTeam?.team?.shortDisplayName || hTeam?.team?.displayName || ''}</span>
+                      <img src="${hLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0" alt="">
+                    </div>
+
+                    <span class="font-extrabold bg-white/[0.05] border border-white/[0.07] px-2.5 py-0.5 rounded-md text-slate-100 text-[11px] shrink-0">
+                      ${hScore} - ${aScore}
+                    </span>
+
+                    <div class="flex items-center justify-start gap-1.5 flex-1 min-w-0">
+                      <img src="${aLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0" alt="">
+                      <span class="font-semibold text-slate-200 truncate text-left">${aTeam?.team?.shortDisplayName || aTeam?.team?.displayName || ''}</span>
+                    </div>
                   </div>
                 </div>
               `;
@@ -1201,15 +1339,14 @@ async function fetchFormAndH2H(leagueId, homeTeamId, awayTeamId, homeName, awayN
     subContainer.innerHTML = `
       <div class="space-y-3">
         ${h2hHtml}
-        <div class="text-xs font-extrabold text-slate-300 uppercase tracking-wider flex items-center gap-2 pt-1">
-          <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i> Rincian 5 Pertandingan Terakhir
+        <div class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2 pt-1">
+          <i class="fa-solid fa-clock-rotate-left text-slate-400 text-[11px]"></i> 5 Pertandingan Terakhir (Semua Ajang)
         </div>
         ${buildSafeFormBlockHtml(homeName, homeRecent, homeTeamId)}
         ${buildSafeFormBlockHtml(awayName, awayRecent, awayTeamId)}
       </div>
     `;
 
-    // Pastikan kartu analitik atas tetap ter-render
     if (typeof renderFormAndSplitToH2HTab === 'function') {
       renderFormAndSplitToH2HTab();
     }

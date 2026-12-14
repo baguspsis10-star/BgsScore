@@ -1517,11 +1517,11 @@ async function loadMatchFormAndSplitAnalytics(leagueSlug, standingsLeagueId, eve
     }
   } catch (e) {}
 
-  // 2. Ambil 5 laga selesai terakhir untuk Home & Away (O/U & BTTS Analyzer)
+  // 2. Ambil 5 laga selesai terakhir untuk Home & Away dari SEMUA AJANG (Liga, Cup, UCL, dll.)
   const fetchTeamLast5 = async (teamId) => {
-    if (!teamId || !leagueSlug || isLiga1LeagueId(leagueSlug) || isLiga2LeagueId(leagueSlug)) return [];
+    if (!teamId || isLiga1LeagueId(leagueSlug) || isLiga2LeagueId(leagueSlug)) return [];
     try {
-      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueSlug}/teams/${teamId}/schedule`);
+      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule`);
       if (!res.ok) return [];
       const json = await res.json();
       const events = json.events || [];
