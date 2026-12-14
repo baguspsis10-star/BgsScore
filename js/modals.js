@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE)
+// MODALS & DIALOG CONTROLLER MODULE (MODERN OBSIDIAN MATTE THEME + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + FULL SCREEN)
 
 let globalModalZIndex = 50;
 
@@ -1468,7 +1468,9 @@ function selectLeagueFromModal(leagueId) {
   changeLeague(leagueId);
 }
 
-// BUKA DETAIL PERTANDINGAN
+// ==========================================
+// BUKA DETAIL PERTANDINGAN (FULL SCREEN)
+// ==========================================
 async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) {
   currentOpenModal = { leagueId, eventId: String(eventId), leagueName };
   const modal = document.getElementById('detail-modal');
@@ -1556,6 +1558,9 @@ async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) 
     const home = header?.competitors?.find(c => c.homeAway === 'home');
     const away = header?.competitors?.find(c => c.homeAway === 'away');
 
+    const homeTeamName = home?.team?.displayName || home?.team?.shortDisplayName || '';
+    const awayTeamName = away?.team?.displayName || away?.team?.shortDisplayName || '';
+
     // Render Data Utama Laga
     renderModalCompleteData(data, realLeagueSlug);
 
@@ -1566,10 +1571,10 @@ async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) 
 
     if (!isSilent) {
       if (isLiga1LeagueId(realLeagueSlug) || isLiga2LeagueId(realLeagueSlug)) {
-        fetchModalStandings(standingsLeagueId, home?.team?.id, away?.team?.id);
+        fetchModalStandings(standingsLeagueId, home?.team?.id, away?.team?.id, homeTeamName, awayTeamName);
         document.getElementById('mcontent-h2h').innerHTML = `<p class="text-center text-slate-400 text-xs py-6">Data H2H Liga Indonesia belum disediakan oleh API iLeague.</p>`;
       } else if (realLeagueSlug && home?.team?.id && away?.team?.id) {
-        fetchModalStandings(standingsLeagueId, home.team.id, away.team.id);
+        fetchModalStandings(standingsLeagueId, home.team.id, away.team.id, homeTeamName, awayTeamName);
         fetchFormAndH2H(realLeagueSlug, home.team.id, away.team.id, home.team.displayName, away.team.displayName, data.headToHead || data.h2h || []);
       } else {
         document.getElementById('mcontent-standings').innerHTML = `<p class="text-center text-slate-400 text-xs py-6">Klasemen tidak tersedia.</p>`;
@@ -1680,7 +1685,7 @@ function normalizeLiga1LeagueId(leagueId) {
   return leagueId;
 }
 
-async function fetchModalStandings(leagueId, homeTeamId, awayTeamId) {
+async function fetchModalStandings(leagueId, homeTeamId, awayTeamId, homeTeamName = '', awayTeamName = '') {
   const container = document.getElementById('mcontent-standings');
 
   if (!container) return;
@@ -1720,7 +1725,8 @@ async function fetchModalStandings(leagueId, homeTeamId, awayTeamId) {
     await renderLeagueStandingsTable(
       targetLeague,
       container,
-      [homeTeamId, awayTeamId]
+      [homeTeamId, awayTeamId],
+      [homeTeamName, awayTeamName]
     );
   } catch (err) {
     console.error('Gagal memuat klasemen pada detail pertandingan:', err);
@@ -1729,7 +1735,7 @@ async function fetchModalStandings(leagueId, homeTeamId, awayTeamId) {
       <div class="text-center py-8 text-slate-400">
         <i class="fa-solid fa-triangle-exclamation text-xl text-amber-400 mb-2"></i>
         <p class="text-xs font-semibold">
-          Klasemen Liga 1 belum bisa dimuat.
+          Klasemen Liga belum bisa dimuat.
         </p>
         <p class="text-[10px] mt-1">
           Silakan coba buka kembali detail pertandingan.
@@ -2313,7 +2319,7 @@ function renderModalCompleteData(data, leagueId) {
 
   document.getElementById('mcontent-summary').innerHTML = predictPanelHtml + eventsTimelineHtml;
 
-  // ROSTERS / LINEUP (PILIHAN LAPANGAN VISUAL ATAU DAFTAR TEKS)
+  // ROSTERS / LINEUP (FULL SCREEN + PILIHAN LAPANGAN VISUAL ATAU DAFTAR TEKS)
   const rosters = data.rosters || [];
   let lineupHtml = '';
 
@@ -2379,7 +2385,7 @@ function renderModalCompleteData(data, leagueId) {
       const renderPlayerRow = (players, borderColor = 'border-emerald-400') => {
         if (!players || players.length === 0) return '';
         return `
-          <div class="flex items-center justify-around w-full px-0.5 z-10 my-1 gap-0.5">
+          <div class="flex items-center justify-around w-full px-1 z-10 my-1.5 gap-1">
             ${players.map(p => {
               const pId = p.athlete?.id || '';
               const pFullName = p.athlete?.fullName || p.athlete?.displayName || p.athlete?.shortName || 'Pemain';
@@ -2388,14 +2394,14 @@ function renderModalCompleteData(data, leagueId) {
               const badgeHtml = getPlayerBadgeHtml(pId);
 
               return `
-                <div class="flex flex-col items-center group relative cursor-pointer flex-1 min-w-0 max-w-[70px] sm:max-w-[85px]">
+                <div class="flex flex-col items-center group relative cursor-pointer flex-1 min-w-0 max-w-[74px] sm:max-w-[92px]">
                   <div class="relative shrink-0">
                     <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 ${borderColor} bg-[#0e121b] overflow-hidden flex items-center justify-center">
                       <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" class="w-full h-full object-cover" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
                     </div>
                     <span class="absolute -top-1 -right-1 bg-[#0b0e14] text-white font-black text-[8px] sm:text-[9px] px-1 py-0.2 rounded-full z-10">#${jersey}</span>${badgeHtml}
                   </div>
-                  <span class="text-[8.5px] sm:text-[9.5px] font-bold text-white bg-[#0b0e14]/90 px-1.5 py-0.5 rounded w-full text-center mt-1 border border-white/10 leading-tight break-words" title="${pFullName}">${pMultiLine}</span>
+                  <span class="text-[8.5px] sm:text-[10px] font-bold text-white bg-[#0b0e14]/90 px-1.5 py-0.5 rounded w-full text-center mt-1 border border-white/10 leading-tight break-words" title="${pFullName}">${pMultiLine}</span>
                 </div>
               `;
             }).join('')}
@@ -2445,7 +2451,7 @@ function renderModalCompleteData(data, leagueId) {
         }
 
         return `
-          <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2 mt-3">
+          <div class="max-w-4xl mx-auto bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2 mt-3">
             <div class="text-sm font-extrabold text-white pb-2 border-b border-white/[0.07] flex items-center justify-between">
               <span>Substitutes</span>
               <span class="text-[10px] text-slate-400 font-normal">Cadangan</span>
@@ -2507,9 +2513,9 @@ function renderModalCompleteData(data, leagueId) {
       const inactiveToggleCls = 'flex-1 py-1.5 px-3 rounded-lg text-[11px] font-bold text-slate-400 hover:text-slate-200 border border-transparent flex items-center justify-center gap-1.5 transition';
 
       lineupHtml = `
-        <div class="space-y-3">
+        <div class="w-full space-y-3">
           <!-- Toggle Lapangan vs Daftar Teks -->
-          <div class="bg-[#131822] border border-white/[0.07] p-1 rounded-xl flex items-center gap-1">
+          <div class="max-w-4xl mx-auto bg-[#131822] border border-white/[0.07] p-1 rounded-xl flex items-center gap-1">
             <button id="btn-lineup-mode-pitch" onclick="switchLineupViewMode('pitch')" class="${!isTextMode ? activeToggleCls : inactiveToggleCls}">
               <i class="fa-solid fa-futbol text-[10px]"></i>
               <span>Lapangan</span>
@@ -2521,7 +2527,7 @@ function renderModalCompleteData(data, leagueId) {
           </div>
 
           <!-- Header Tim & Formasi -->
-          <div class="bg-[#131822] border border-white/[0.07] px-3 py-2.5 rounded-2xl flex items-center justify-between text-[10px]">
+          <div class="max-w-4xl mx-auto bg-[#131822] border border-white/[0.07] px-3 py-2.5 rounded-2xl flex items-center justify-between text-[10px]">
             <div class="flex items-center gap-1.5 text-sky-400 font-bold min-w-0">
               <img src="${homeLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0">
               <span class="truncate">${home.team.displayName} (${homeRoster.formation || 'XI'})</span>
@@ -2532,9 +2538,9 @@ function renderModalCompleteData(data, leagueId) {
             </div>
           </div>
 
-          <!-- VIEW 1: LAPANGAN VISUAL -->
-          <div id="lineup-view-pitch" class="${isTextMode ? 'hidden' : ''} bg-[#131822] border border-white/[0.07] p-2.5 rounded-2xl">
-            <div class="soccer-full-pitch rounded-2xl p-1 py-3 flex flex-col justify-between relative">
+          <!-- VIEW 1: LAPANGAN VISUAL FULL SCREEN -->
+          <div id="lineup-view-pitch" class="${isTextMode ? 'hidden' : ''} w-full">
+            <div class="soccer-full-pitch w-full rounded-2xl p-1 py-4 flex flex-col justify-between relative">
               <div class="pitch-watermark">BGS SCORE</div>
               <div class="pitch-watermark-sub pitch-watermark-top">BGS SCORE</div>
               <div class="pitch-watermark-sub pitch-watermark-bottom">BGS SCORE</div>
@@ -2544,14 +2550,14 @@ function renderModalCompleteData(data, leagueId) {
               <div class="pitch-penalty-box-top"></div>
               <div class="pitch-penalty-box-bottom"></div>
 
-              <div class="space-y-1 z-10">
+              <div class="flex-1 flex flex-col justify-around z-10">
                 ${renderPlayerRow(homeData.gk, 'border-sky-500 shadow-md')}
                 ${renderPlayerRow(homeData.def, 'border-sky-400 shadow-md')}
                 ${renderPlayerRow(homeData.mid, 'border-sky-400 shadow-md')}
                 ${renderPlayerRow(homeData.fwd, 'border-sky-400 shadow-md')}
               </div>
 
-              <div class="space-y-1 z-10">
+              <div class="flex-1 flex flex-col justify-around z-10">
                 ${renderPlayerRow(awayData.fwd, 'border-emerald-400 shadow-md')}
                 ${renderPlayerRow(awayData.mid, 'border-emerald-400 shadow-md')}
                 ${renderPlayerRow(awayData.def, 'border-emerald-400 shadow-md')}
@@ -2563,24 +2569,33 @@ function renderModalCompleteData(data, leagueId) {
           </div>
 
           <!-- VIEW 2: DAFTAR TEKS RINGKAS -->
-          <div id="lineup-view-text" class="${!isTextMode ? 'hidden' : ''} space-y-3">
+          <div id="lineup-view-text" class="${!isTextMode ? 'hidden' : ''} max-w-4xl mx-auto space-y-3">
             ${renderTextLineupSection('Starting XI', 'Pemain Inti', homeData.starters, awayData.starters)}
             ${renderTextLineupSection('Substitutes', 'Pemain Cadangan', homeData.subs, awayData.subs)}
           </div>
         </div>
       `;
     } else {
-      lineupHtml = `<div class="text-center py-12 text-slate-400 bg-[#131822] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-3xl mb-1 text-slate-500 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10px] text-slate-400">Lineup resmi belum dirilis oleh official pertandingan.</p></div>`;
+      lineupHtml = `<div class="max-w-4xl mx-auto text-center py-12 text-slate-400 bg-[#131822] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-3xl mb-1 text-slate-500 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10px] text-slate-400">Lineup resmi belum dirilis oleh official pertandingan.</p></div>`;
     }
   } else {
-    lineupHtml = `<div class="text-center py-12 text-slate-400 bg-[#131822] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-3xl mb-1 text-slate-500 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10px] text-slate-400">Lineup resmi belum dirilis oleh official pertandingan.</p></div>`;
+    lineupHtml = `<div class="max-w-4xl mx-auto text-center py-12 text-slate-400 bg-[#131822] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-3xl mb-1 text-slate-500 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10px] text-slate-400">Lineup resmi belum dirilis oleh official pertandingan.</p></div>`;
   }
   document.getElementById('mcontent-lineup').innerHTML = lineupHtml;
 }
 
-// SWITCH TAB DETAIL PERTANDINGAN
+// SWITCH TAB DETAIL PERTANDINGAN (DENGAN MODE FULL SCREEN LINEUP)
 function switchModalTab(tabName) {
   const tabs = ['summary', 'stats', 'lineup', 'odds', 'standings', 'h2h'];
+  const dataContainer = document.getElementById('modal-data-container');
+
+  if (dataContainer) {
+    if (tabName === 'lineup') {
+      dataContainer.classList.add('lineup-fullscreen-mode');
+    } else {
+      dataContainer.classList.remove('lineup-fullscreen-mode');
+    }
+  }
 
   tabs.forEach(t => {
     const btn = document.getElementById(`mtab-${t}`);
