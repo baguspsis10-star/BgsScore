@@ -1,5 +1,5 @@
 // ==========================================
-// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA PHOTO LOADER + AUTO-SETTLE + FLOATING SYNC)
+// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA PHOTO LOADER + AUTO-SETTLE + FLOATING SYNC + SMART H2H)
 // ==========================================
 
 // URL Backend Replit BRI Liga 1 (Fallback / Legacy Reference)
@@ -579,7 +579,6 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
 
   const cacheKey = `player_wiki_v3_${cleanedName.toLowerCase()}`;
 
-  // Tier 1: Cek Memory Cache & Negative Cache
   if (typeof playerPhotoCache !== 'undefined' && playerPhotoCache[cacheKey]) {
     applySafePlayerImage(img, playerPhotoCache[cacheKey], cleanedName);
     return;
@@ -589,7 +588,6 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     return;
   }
 
-  // Tier 2: Cek IndexedDB Cache
   const dbCached = await safeGetPhotoCache(cacheKey);
   if (dbCached) {
     if (dbCached === 'NONE') {
@@ -602,7 +600,6 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     return;
   }
 
-  // Tier 3: Coba ESPN Headshot (hanya jika pId berupa angka ID resmi ESPN)
   const isNumericEspnId = /^\d+$/.test(String(pId || '').trim());
   if (isNumericEspnId) {
     const espnUrl = `https://a.espncdn.com/i/headshots/soccer/players/full/${pId}.png`;
@@ -622,7 +619,6 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     }
   }
 
-  // Tier 4: Ambil dari Wikipedia (Queued, Anti-Block & Anti-Logo)
   const wikiUrl = await fetchWikipediaPlayerPhotoSafe(cleanedName);
   if (wikiUrl) {
     if (typeof playerPhotoCache !== 'undefined') playerPhotoCache[cacheKey] = wikiUrl;
@@ -631,7 +627,6 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     return;
   }
 
-  // Tier 5: Simpan cache 'NONE' agar tidak spam request ulang & tampilkan inisial
   failedPlayerPhotoCache.add(cacheKey);
   await safeSavePhotoCache(cacheKey, 'NONE');
   showPlayerCircleFallback(img, cleanedName);
@@ -644,21 +639,18 @@ function showPlayerCircleFallback(img, pName) {
   img.src = avatarUrl;
 }
 
-// Helper Sinkronisasi Semua Modul Fitur Baru (Prediksi, Floating Toast Favorit, Floating Widget)
+// Helper Sinkronisasi Semua Modul Fitur Baru
 function syncEventDependentModules(eventsList) {
   if (!Array.isArray(eventsList) || eventsList.length === 0) return;
 
-  // 1. Auto-settle tiket tebakan & parlay saat FT (predictions.js)
   if (typeof settleAllPredictionsFromEvents === 'function') {
     settleAllPredictionsFromEvents(eventsList);
   }
 
-  // 2. Perbarui skor & menit pada widget laga mengambang (modals_3.js)
   if (typeof syncFloatingMatchWidgetFromEvents === 'function') {
     syncFloatingMatchWidgetFromEvents(eventsList);
   }
 
-  // 3. Pemantau event laga/tim favorit untuk toast mengambang & suara (modals_3.js)
   eventsList.forEach(evt => {
     if (typeof processFavoriteLiveNotification === 'function') {
       processFavoriteLiveNotification(evt);
@@ -992,82 +984,205 @@ async function fetchFavoritedMatchesStructured() {
   }
 }
 
-// 7. Fetch 5 Pertandingan Terakhir Tim
+// 7. Fetch Riwayat Pertandingan Selesai Tim (Multi-Musim untuk Form 5 Laga & H2H)
+async function fetchTeamFinishedSchedulePool(leagueId, teamId) {
+  const currentYear = new Date().getFullYear();
+  const slug = (leagueId && leagueId !== 'all') ? leagueId : 'all';
+  const urls = [
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${teamId}/schedule`,
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${teamId}/schedule?season=${currentYear - 1}`,
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/teams/${teamId}/schedule?season=${currentYear - 2}`
+  ];
+
+  const results = await Promise.all(urls.map(async (url) => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return data.events || [];
+    } catch (e) {
+      return [];
+    }
+  }));
+
+  const combinedMap = new Map();
+  results.flat().forEach(e => {
+    const state = e.competitions?.[0]?.status?.type?.state || e.status?.type?.state;
+    if (state === 'post') {
+      combinedMap.set(String(e.id), e);
+    }
+  });
+
+  return Array.from(combinedMap.values())
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+}
+
 async function fetchTeamRecentMatches(leagueId, teamId) {
   try {
-    const currentYear = new Date().getFullYear();
-    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule`);
-    if (!res.ok) return [];
-    
-    const data = await res.json();
-    let events = data.events || [];
-
-    let finished = events
-      .filter(e => e.status?.type?.state === 'post')
-      .sort((a, b) => new Date(b.date) - new Date(a.date));
-
-    if (finished.length < 5) {
-      try {
-        const prevRes = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule?season=${currentYear - 1}`);
-        if (prevRes.ok) {
-          const prevData = await prevRes.json();
-          const prevEvents = prevData.events || [];
-
-          const prevFinished = prevEvents
-            .filter(e => e.status?.type?.state === 'post')
-            .sort((a, b) => new Date(b.date) - new Date(a.date));
-
-          const combinedMap = new Map();
-          [...finished, ...prevFinished].forEach(e => combinedMap.set(e.id, e));
-          
-          finished = Array.from(combinedMap.values())
-            .sort((a, b) => new Date(b.date) - new Date(a.date));
-        }
-      } catch (err) {}
-    }
-
-    return finished.slice(0, 5);
+    const pool = await fetchTeamFinishedSchedulePool(leagueId, teamId);
+    return pool.slice(0, 5);
   } catch (e) {
     return [];
   }
 }
 
-// 8. Fetch dan Render Bagian Form & Head to Head (H2H)
+// Helper Fallback Blok Form 5 Laga Terakhir (jika renderFormBlock global tidak tersedia)
+function buildSafeFormBlockHtml(teamName, matches, teamId) {
+  if (typeof renderFormBlock === 'function') {
+    try {
+      return renderFormBlock(teamName, matches, teamId);
+    } catch (e) {}
+  }
+
+  if (!Array.isArray(matches) || matches.length === 0) {
+    return `
+      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 text-xs text-slate-400">
+        <span class="font-bold text-slate-200">${teamName}</span> — Belum ada riwayat 5 laga terakhir.
+      </div>
+    `;
+  }
+
+  const rows = matches.slice(0, 5).map(m => {
+    const comp = m.competitions?.[0] || m;
+    const hTeam = comp.competitors?.find(c => c.homeAway === 'home') || comp.competitors?.[0];
+    const aTeam = comp.competitors?.find(c => c.homeAway === 'away') || comp.competitors?.[1];
+    const hScore = parseInt(hTeam?.score?.value ?? hTeam?.score ?? '0', 10);
+    const aScore = parseInt(aTeam?.score?.value ?? aTeam?.score ?? '0', 10);
+    const isHome = String(hTeam?.team?.id) === String(teamId);
+    const myGoals = isHome ? hScore : aScore;
+    const oppGoals = isHome ? aScore : hScore;
+
+    let badge = '<span class="w-5 h-5 rounded-md bg-slate-600/40 text-slate-300 font-black text-[10px] flex items-center justify-center">S</span>';
+    if (myGoals > oppGoals) {
+      badge = '<span class="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/35 font-black text-[10px] flex items-center justify-center">M</span>';
+    } else if (myGoals < oppGoals) {
+      badge = '<span class="w-5 h-5 rounded-md bg-rose-500/20 text-rose-400 border border-rose-500/35 font-black text-[10px] flex items-center justify-center">K</span>';
+    }
+
+    return `
+      <div class="flex items-center justify-between py-1.5 px-2 bg-[#0e121b] rounded-xl border border-white/[0.05] text-[11px] tabular-nums">
+        <span class="text-slate-200 font-semibold truncate w-[38%] text-right">${hTeam?.team?.shortDisplayName || ''}</span>
+        <span class="px-2 py-0.5 rounded bg-white/[0.06] font-extrabold text-white">${hScore} - ${aScore}</span>
+        <span class="text-slate-200 font-semibold truncate w-[38%] text-left">${aTeam?.team?.shortDisplayName || ''}</span>
+        ${badge}
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
+      <div class="text-xs font-extrabold text-white">${teamName}</div>
+      <div class="space-y-1.5">${rows}</div>
+    </div>
+  `;
+}
+
+// Normalisasi array Head-to-Head dari ESPN Summary atau dari Jadwal Multi-Musim
+function resolveHeadToHeadMatches(rawH2h, schedulePool, homeTeamId, awayTeamId) {
+  let normalized = [];
+
+  if (Array.isArray(rawH2h) && rawH2h.length > 0) {
+    rawH2h.forEach(item => {
+      if (Array.isArray(item?.events)) {
+        normalized.push(...item.events);
+      } else if (item?.competitions || item?.competitors) {
+        normalized.push(item);
+      }
+    });
+  }
+
+  // Filter pertemuan valid yang melibatkan kedua tim
+  const hId = String(homeTeamId || '');
+  const aId = String(awayTeamId || '');
+
+  const extractCompetitors = (m) => m.competitions?.[0]?.competitors || m.competitors || [];
+
+  let validMatches = normalized.filter(m => {
+    const comps = extractCompetitors(m);
+    if (comps.length < 2) return false;
+    const ids = comps.map(c => String(c.team?.id || ''));
+    return ids.includes(hId) && ids.includes(aId);
+  });
+
+  // Fallback otomatis: ambil dari riwayat jadwal tim multi-musim jika ESPN summary kosong
+  if (validMatches.length === 0 && Array.isArray(schedulePool) && schedulePool.length > 0) {
+    validMatches = schedulePool.filter(m => {
+      const comps = extractCompetitors(m);
+      if (comps.length < 2) return false;
+      const ids = comps.map(c => String(c.team?.id || ''));
+      return ids.includes(hId) && ids.includes(aId);
+    });
+  }
+
+  // Deduplikasi & urutkan terbaru
+  const uniqueMap = new Map();
+  validMatches.forEach((m, idx) => {
+    const key = String(m.id || `${m.date}_${idx}`);
+    uniqueMap.set(key, m);
+  });
+
+  return Array.from(uniqueMap.values())
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
+    .slice(0, 6);
+}
+
+// 8. Fetch dan Render Bagian Form & Head to Head (H2H) Tanpa Menimpa Kartu Analitik
 async function fetchFormAndH2H(leagueId, homeTeamId, awayTeamId, homeName, awayName, h2hEvents) {
   const container = document.getElementById('mcontent-h2h');
   if (!container) return;
 
-  container.innerHTML = `
-    <div class="flex flex-col items-center justify-center py-8 text-slate-400 gap-2">
-      <i class="fa-solid fa-circle-notch fa-spin text-xl text-emerald-400"></i>
-      <p class="text-xs">Memuat 5 laga terakhir & H2H...</p>
+  // Gunakan sub-kontainer khusus agar #bgs-analyzer-form-box di bagian atas tetap aman
+  let subContainer = document.getElementById('bgs-h2h-subcontainer');
+  if (!subContainer) {
+    subContainer = document.createElement('div');
+    subContainer.id = 'bgs-h2h-subcontainer';
+    subContainer.className = 'space-y-3';
+    container.appendChild(subContainer);
+  }
+
+  subContainer.innerHTML = `
+    <div class="flex flex-col items-center justify-center py-6 text-slate-400 gap-2 bg-[#131822] rounded-2xl border border-white/[0.07]">
+      <i class="fa-solid fa-circle-notch fa-spin text-lg text-emerald-400"></i>
+      <p class="text-xs">Memuat 5 laga terakhir & riwayat H2H...</p>
     </div>
   `;
 
   try {
-    const [homeRecent, awayRecent] = await Promise.all([
-      fetchTeamRecentMatches(leagueId, homeTeamId),
-      fetchTeamRecentMatches(leagueId, awayTeamId)
+    const [homePool, awayPool] = await Promise.all([
+      fetchTeamFinishedSchedulePool(leagueId, homeTeamId),
+      fetchTeamFinishedSchedulePool(leagueId, awayTeamId)
     ]);
 
+    const homeRecent = homePool.slice(0, 5);
+    const awayRecent = awayPool.slice(0, 5);
+    const resolvedH2H = resolveHeadToHeadMatches(h2hEvents, [...homePool, ...awayPool], homeTeamId, awayTeamId);
+
     let h2hHtml = '';
-    if (h2hEvents && h2hEvents.length > 0) {
+    if (resolvedH2H.length > 0) {
       h2hHtml = `
-        <div class="space-y-2 pt-2">
-          <h4 class="text-xs font-bold uppercase text-slate-400 tracking-wider">Pertemuan Head to Head</h4>
-          <div class="space-y-2">
-            ${h2hEvents.map(m => {
-              const hTeam = m.competitions?.[0]?.competitors?.find(c => c.homeAway === 'home');
-              const aTeam = m.competitions?.[0]?.competitors?.find(c => c.homeAway === 'away');
-              const matchDate = formatLocalDate(m.date);
+        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
+            <h4 class="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <i class="fa-solid fa-handshake text-emerald-400"></i> Pertemuan Head to Head
+            </h4>
+            <span class="text-[9.5px] text-slate-400">${resolvedH2H.length} pertemuan terakhir</span>
+          </div>
+          <div class="space-y-1.5">
+            ${resolvedH2H.map(m => {
+              const comps = m.competitions?.[0]?.competitors || m.competitors || [];
+              const hTeam = comps.find(c => c.homeAway === 'home') || comps[0];
+              const aTeam = comps.find(c => c.homeAway === 'away') || comps[1];
+              const hScore = hTeam?.score?.value ?? hTeam?.score ?? '0';
+              const aScore = aTeam?.score?.value ?? aTeam?.score ?? '0';
+              const matchDate = typeof formatLocalDate === 'function' ? formatLocalDate(m.date) : (m.date || '').split('T')[0];
 
               return `
-                <div class="bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] flex items-center justify-between text-xs">
-                  <span class="text-[9px] text-slate-400 w-1/3">${matchDate}</span>
-                  <div class="flex items-center justify-center gap-1.5 w-2/3">
-                    <span class="font-semibold text-slate-200 text-right truncate w-5/12">${hTeam?.team?.shortDisplayName || ''}</span>
-                    <span class="font-bold bg-white/10 px-1.5 py-0.5 rounded text-emerald-400 text-[11px]">${hTeam?.score || '0'} - ${aTeam?.score || '0'}</span>
-                    <span class="font-semibold text-slate-200 text-left truncate w-5/12">${aTeam?.team?.shortDisplayName || ''}</span>
+                <div class="bg-[#0e121b] p-2.5 rounded-xl border border-white/[0.05] flex items-center justify-between text-xs tabular-nums">
+                  <span class="text-[9.5px] text-slate-400 w-[30%] truncate">${matchDate}</span>
+                  <div class="flex items-center justify-center gap-1.5 w-[70%]">
+                    <span class="font-semibold text-slate-200 text-right truncate w-5/12">${hTeam?.team?.shortDisplayName || hTeam?.team?.displayName || ''}</span>
+                    <span class="font-extrabold bg-white/[0.08] px-2 py-0.5 rounded text-emerald-400 text-[11px]">${hScore} - ${aScore}</span>
+                    <span class="font-semibold text-slate-200 text-left truncate w-5/12">${aTeam?.team?.shortDisplayName || aTeam?.team?.displayName || ''}</span>
                   </div>
                 </div>
               `;
@@ -1077,23 +1192,33 @@ async function fetchFormAndH2H(leagueId, homeTeamId, awayTeamId, homeName, awayN
       `;
     } else {
       h2hHtml = `
-        <div class="text-center py-4 text-slate-400 bg-[#131822] rounded-xl border border-white/[0.07] text-xs">
-          Data H2H langsung tidak tersedia.
+        <div class="text-center py-4 text-slate-400 bg-[#131822] rounded-2xl border border-white/[0.07] text-xs">
+          Belum ada catatan pertemuan langsung (H2H) dalam 3 musim terakhir.
         </div>
       `;
     }
 
-    container.innerHTML = `
+    subContainer.innerHTML = `
       <div class="space-y-3">
-        <div class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
-          <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i> 5 Pertandingan Terakhir
-        </div>
-        ${renderFormBlock(homeName, homeRecent, homeTeamId)}
-        ${renderFormBlock(awayName, awayRecent, awayTeamId)}
         ${h2hHtml}
+        <div class="text-xs font-extrabold text-slate-300 uppercase tracking-wider flex items-center gap-2 pt-1">
+          <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i> Rincian 5 Pertandingan Terakhir
+        </div>
+        ${buildSafeFormBlockHtml(homeName, homeRecent, homeTeamId)}
+        ${buildSafeFormBlockHtml(awayName, awayRecent, awayTeamId)}
       </div>
     `;
+
+    // Pastikan kartu analitik atas tetap ter-render
+    if (typeof renderFormAndSplitToH2HTab === 'function') {
+      renderFormAndSplitToH2HTab();
+    }
   } catch (err) {
-    container.innerHTML = `<div class="text-center py-4 text-red-400 text-xs">Gagal memuat data H2H.</div>`;
+    console.error('H2H render error:', err);
+    subContainer.innerHTML = `
+      <div class="text-center py-4 text-slate-400 bg-[#131822] rounded-2xl border border-white/[0.07] text-xs">
+        Riwayat H2H belum tersedia untuk pertandingan ini.
+      </div>
+    `;
   }
 }
