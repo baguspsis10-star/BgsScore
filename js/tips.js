@@ -1,5 +1,5 @@
 // ============================================================
-// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE (FIXED)
+// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE v2
 // ============================================================
 
 (function () {
@@ -108,7 +108,7 @@
   }
 
   // ---------- GENERATE ALL MARKETS ----------
-  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo = '') {
+  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo) {
     const m = buildMatrix(lambdaH, lambdaA);
     const m1H = buildMatrix(lambdaH * 0.44, lambdaA * 0.44);
 
@@ -204,10 +204,10 @@
       totalLines, total1Lines, total2Lines,
       btts: { yes: pBTTS, no: 1 - pBTTS },
       combos: [
-        { label: `1 & Over 1.5`, prob: pHomeO15 },
-        { label: `2 & Over 1.5`, prob: pAwayO15 },
-        { label: `Over 2.5 & BTTS`, prob: pO25BTTS },
-        { label: `Under 2.5 & No BTTS`, prob: pU25NoBTTS }
+        { label: '1 & Over 1.5', prob: pHomeO15 },
+        { label: '2 & Over 1.5', prob: pAwayO15 },
+        { label: 'Over 2.5 & BTTS', prob: pO25BTTS },
+        { label: 'Under 2.5 & No BTTS', prob: pU25NoBTTS }
       ],
       firstHalf: { pHome: p1H_Home, pDraw: p1H_Draw, pAway: p1H_Away, totals: h1TotalLines },
       oddEven: { odd: pOdd, even: 1 - pOdd },
@@ -216,7 +216,7 @@
     };
   }
 
-  // ---------- FETCH TEAM FORM (MULTI-FALLBACK) ----------
+  // ---------- FETCH TEAM FORM (MULTI-LEAGUE FALLBACK) ----------
   async function fetchTeamGoalStats(leagueId, teamId, isHomeSide) {
     const fallback = { scored: isHomeSide ? 1.45 : 1.15, conceded: isHomeSide ? 1.10 : 1.35, sample: 0 };
     if (!teamId) return fallback;
@@ -267,13 +267,12 @@
     return fallback;
   }
 
-  // Ambil nama tim bersih dari header modal (lewati semua tombol seperti Poster / Apungkan Skor)
+  // Ambil nama tim bersih dari header modal (tanpa tombol Poster / Apungkan Skor)
   function extractTeamNamesFromHeader() {
     const headerEl = document.getElementById('modal-score-header');
     if (!headerEl) return { homeName: 'Tuan Rumah', awayName: 'Tamu' };
 
     const clone = headerEl.cloneNode(true);
-    // Hapus semua tombol agar "Poster" dan "Apungkan Skor" tidak terbaca sebagai nama klub
     clone.querySelectorAll('button, svg, i').forEach(el => el.remove());
 
     const banned = /^(vs|ft|ht|live|poster|apungkan|skor|wib|wita|wit|sen|sel|rab|kam|jum|sab|min|jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des|\d+|\d+[:.\-]\d+)$/i;
@@ -309,7 +308,6 @@
     const hKey = normalizeText(homeName);
     const aKey = normalizeText(awayName);
 
-    // Cari kecocokan langsung di cachedEvents berdasarkan nama tim
     if (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents)) {
       const found = cachedEvents.find(evt => {
         const comps = evt.competitions?.[0]?.competitors || [];
@@ -618,6 +616,7 @@
     renderTipsContent();
   };
 
+  // Bungkus switchModalTab tanpa menyembunyikan tombol tab apa pun
   const originalSwitch = window.switchModalTab;
   window.switchModalTab = function (tabName) {
     const allTabs = ['summary', 'stats', 'lineup', 'odds', 'tips', 'standings', 'h2h'];
@@ -630,6 +629,8 @@
       const btn = document.getElementById(`mtab-${t}`);
       const content = document.getElementById(`mcontent-${t}`);
       if (!btn || !content) return;
+
+      btn.classList.remove('hidden');
 
       if (t === tabName) {
         btn.className = 'flex-1 py-2 px-3 text-[11px] font-extrabold tab-pill-active rounded-xl transition-all duration-200 whitespace-nowrap';
