@@ -1,5 +1,5 @@
 // ============================================================
-// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE
+// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE (FIXED)
 // ============================================================
 
 (function () {
@@ -38,7 +38,6 @@
     return { label: 'Berisiko', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30' };
   }
 
-  // Hitung peluang menang efektif untuk Asian Handicap (termasuk quarter line & push)
   function calcAsianHandicapFair(matrix, line, side = 'home') {
     let winFull = 0, winHalf = 0, push = 0, loseHalf = 0, loseFull = 0;
 
@@ -54,7 +53,6 @@
       }
     }
 
-    // Fair odds tanpa margin bandar: E[profit] = winFull + 0.5*winHalf - 0.5*loseHalf - loseFull = 0
     const denom = winFull + 0.5 * winHalf;
     const risk = loseFull + 0.5 * loseHalf;
     const fairOdds = denom > 0.001 ? 1 + (risk / denom) : 50;
@@ -67,7 +65,6 @@
     };
   }
 
-  // Hitung Over/Under dengan dukungan line bulat (.0)
   function calcTotalLine(matrix, line, side = 'total') {
     let over = 0, push = 0, under = 0;
     for (let h = 0; h <= MAX_GOALS; h++) {
@@ -90,7 +87,6 @@
     };
   }
 
-  // ---------- BUILD POISSON MATRIX ----------
   function buildMatrix(lambdaH, lambdaA) {
     const matrix = [];
     let total = 0;
@@ -103,7 +99,6 @@
       }
       matrix.push(row);
     }
-    // Normalisasi agar jumlah tepat 1.0
     for (let h = 0; h <= MAX_GOALS; h++) {
       for (let a = 0; a <= MAX_GOALS; a++) {
         matrix[h][a] /= total;
@@ -113,7 +108,7 @@
   }
 
   // ---------- GENERATE ALL MARKETS ----------
-  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName) {
+  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo = '') {
     const m = buildMatrix(lambdaH, lambdaA);
     const m1H = buildMatrix(lambdaH * 0.44, lambdaA * 0.44);
 
@@ -178,7 +173,6 @@
     const ehMinus1 = calcEH(-1);
     const ehPlus1 = calcEH(1);
 
-    // Kumpulkan kandidat Top Tips (probabilitas realistis & kuat)
     const candidates = [
       { market: '1X2', pick: `${homeName} Menang (1)`, prob: pHome },
       { market: '1X2', pick: `${awayName} Menang (2)`, prob: pAway },
@@ -202,7 +196,7 @@
       .slice(0, 3);
 
     return {
-      lambdaH, lambdaA, homeName, awayName,
+      lambdaH, lambdaA, homeName, awayName, sampleInfo,
       oneXtwo: { pHome, pDraw, pAway },
       dc: { p1X: pHome + pDraw, pX2: pDraw + pAway, p12: pHome + pAway },
       ehMinus1, ehPlus1,
@@ -222,89 +216,140 @@
     };
   }
 
-  // ---------- FETCH TEAM FORM (ESPN API) ----------
+  // ---------- FETCH TEAM FORM (MULTI-FALLBACK) ----------
   async function fetchTeamGoalStats(leagueId, teamId, isHomeSide) {
     const fallback = { scored: isHomeSide ? 1.45 : 1.15, conceded: isHomeSide ? 1.10 : 1.35, sample: 0 };
-    if (!leagueId || !teamId) return fallback;
+    if (!teamId) return fallback;
 
-    try {
-      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueId}/teams/${teamId}/schedule`);
-      if (!res.ok) return fallback;
-      const data = await res.json();
-      const finished = (data.events || [])
-        .filter(e => e.status?.type?.state === 'post' && e.competitions?.[0]?.competitors?.length === 2)
-        .sort((a, b) => new Date(b.date) - new Date(a.date))
-        .slice(0, 6);
+    const tryLeagues = Array.from(new Set([
+      leagueId,
+      'uefa.europa.conf', 'uefa.champions', 'uefa.europa',
+      'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'ned.1', 'idn.1'
+    ].filter(Boolean)));
 
-      if (finished.length === 0) return fallback;
+    for (const lId of tryLeagues.slice(0, 4)) {
+      try {
+        const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lId}/teams/${teamId}/schedule`);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const finished = (data.events || [])
+          .filter(e => e.status?.type?.state === 'post' && e.competitions?.[0]?.competitors?.length === 2)
+          .sort((a, b) => new Date(b.date) - new Date(a.date))
+          .slice(0, 6);
 
-      let scored = 0, conceded = 0, count = 0;
-      finished.forEach(evt => {
-        const comps = evt.competitions[0].competitors;
-        const me = comps.find(c => String(c.team?.id) === String(teamId));
-        const opp = comps.find(c => String(c.team?.id) !== String(teamId));
-        if (!me || !opp) return;
-        const myScore = parseFloat(me.score?.value ?? me.score ?? 0);
-        const oppScore = parseFloat(opp.score?.value ?? opp.score ?? 0);
-        if (!isNaN(myScore) && !isNaN(oppScore)) {
-          scored += myScore;
-          conceded += oppScore;
-          count++;
+        if (finished.length === 0) continue;
+
+        let scored = 0, conceded = 0, count = 0;
+        finished.forEach(evt => {
+          const comps = evt.competitions[0].competitors;
+          const me = comps.find(c => String(c.team?.id) === String(teamId));
+          const opp = comps.find(c => String(c.team?.id) !== String(teamId));
+          if (!me || !opp) return;
+          const myScore = parseFloat(me.score?.value ?? me.score ?? NaN);
+          const oppScore = parseFloat(opp.score?.value ?? opp.score ?? NaN);
+          if (!isNaN(myScore) && !isNaN(oppScore)) {
+            scored += myScore;
+            conceded += oppScore;
+            count++;
+          }
+        });
+
+        if (count > 0) {
+          return {
+            scored: scored / count,
+            conceded: conceded / count,
+            sample: count
+          };
         }
-      });
-
-      if (count === 0) return fallback;
-      return {
-        scored: scored / count,
-        conceded: conceded / count,
-        sample: count
-      };
-    } catch (_) {
-      return fallback;
+      } catch (_) {}
     }
+
+    return fallback;
   }
 
-  // Ambil konteks pertandingan yang sedang terbuka di modal detail
+  // Ambil nama tim bersih dari header modal (lewati semua tombol seperti Poster / Apungkan Skor)
+  function extractTeamNamesFromHeader() {
+    const headerEl = document.getElementById('modal-score-header');
+    if (!headerEl) return { homeName: 'Tuan Rumah', awayName: 'Tamu' };
+
+    const clone = headerEl.cloneNode(true);
+    // Hapus semua tombol agar "Poster" dan "Apungkan Skor" tidak terbaca sebagai nama klub
+    clone.querySelectorAll('button, svg, i').forEach(el => el.remove());
+
+    const banned = /^(vs|ft|ht|live|poster|apungkan|skor|wib|wita|wit|sen|sel|rab|kam|jum|sab|min|jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des|\d+|\d+[:.\-]\d+)$/i;
+
+    const candidates = Array.from(clone.querySelectorAll('h2, h3, h4, p, span, div'))
+      .filter(el => el.children.length === 0)
+      .map(el => el.textContent.trim().replace(/\s+/g, ' '))
+      .filter(t => {
+        if (t.length < 3 || t.length > 30) return false;
+        if (banned.test(t)) return false;
+        if (/^(sen|sel|rab|kam|jum|sab|min),/i.test(t)) return false;
+        if (/^\d{1,2}[.:]\d{2}$/.test(t)) return false;
+        if (/des\s*•|jan\s*•|feb\s*•/i.test(t)) return false;
+        return true;
+      });
+
+    if (candidates.length >= 2) {
+      return {
+        homeName: candidates[0],
+        awayName: candidates[candidates.length - 1]
+      };
+    }
+
+    return { homeName: 'Tuan Rumah', awayName: 'Tamu' };
+  }
+
+  function normalizeText(str) {
+    return (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
   function getActiveMatchContext() {
-    // 1. Coba ambil dari variabel global yang umum dipakai di modals.js / data.js
-    const g = window;
-    const match = g.currentOpenMatch || g.currentMatch || g.selectedMatch || null;
-    if (match) {
-      const comp = match.competitions?.[0];
-      const home = comp?.competitors?.find(c => c.homeAway === 'home');
-      const away = comp?.competitors?.find(c => c.homeAway === 'away');
-      if (home && away) {
+    const { homeName, awayName } = extractTeamNamesFromHeader();
+    const hKey = normalizeText(homeName);
+    const aKey = normalizeText(awayName);
+
+    // Cari kecocokan langsung di cachedEvents berdasarkan nama tim
+    if (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents)) {
+      const found = cachedEvents.find(evt => {
+        const comps = evt.competitions?.[0]?.competitors || [];
+        const h = comps.find(c => c.homeAway === 'home');
+        const a = comps.find(c => c.homeAway === 'away');
+        if (!h || !a) return false;
+
+        const eh1 = normalizeText(h.team?.displayName);
+        const eh2 = normalizeText(h.team?.shortDisplayName);
+        const ea1 = normalizeText(a.team?.displayName);
+        const ea2 = normalizeText(a.team?.shortDisplayName);
+
+        const homeMatch = (eh1 && (eh1.includes(hKey) || hKey.includes(eh1))) || (eh2 && (eh2.includes(hKey) || hKey.includes(eh2)));
+        const awayMatch = (ea1 && (ea1.includes(aKey) || aKey.includes(ea1))) || (ea2 && (ea2.includes(aKey) || aKey.includes(ea2)));
+
+        return homeMatch && awayMatch;
+      });
+
+      if (found) {
+        const comps = found.competitions[0].competitors;
+        const h = comps.find(c => c.homeAway === 'home');
+        const a = comps.find(c => c.homeAway === 'away');
         return {
-          eventId: match.id || '',
-          leagueId: match.leagueId || g.currentLeagueId || 'eng.1',
-          homeId: home.team?.id || '',
-          awayId: away.team?.id || '',
-          homeName: home.team?.shortDisplayName || home.team?.displayName || 'Home',
-          awayName: away.team?.shortDisplayName || away.team?.displayName || 'Away'
+          eventId: found.id || '',
+          leagueId: found.leagueId || 'eng.1',
+          homeId: h?.team?.id || '',
+          awayId: a?.team?.id || '',
+          homeName: h?.team?.shortDisplayName || h?.team?.displayName || homeName,
+          awayName: a?.team?.shortDisplayName || a?.team?.displayName || awayName
         };
       }
     }
 
-    // 2. Fallback: baca nama tim dari header modal yang sudah dirender
-    const headerEl = document.getElementById('modal-score-header');
-    let hName = 'Tuan Rumah', aName = 'Tamu';
-    if (headerEl) {
-      const labels = Array.from(headerEl.querySelectorAll('span, h3, h4, div'))
-        .map(el => el.childNodes.length === 1 && el.childNodes[0].nodeType === 3 ? el.textContent.trim() : '')
-        .filter(t => t.length >= 3 && t.length <= 24 && !/^\d+[:\-]\d+$/.test(t) && !/LIVE|FT|HT|VS/i.test(t));
-      if (labels.length >= 2) {
-        hName = labels[0];
-        aName = labels[labels.length - 1];
-      }
-    }
-
     return {
-      eventId: g.currentEventId || '',
-      leagueId: g.currentLeagueId || 'eng.1',
+      eventId: '',
+      leagueId: window.currentLeagueId || 'eng.1',
       homeId: '',
       awayId: '',
-      homeName: hName,
-      awayName: aName
+      homeName,
+      awayName
     };
   }
 
@@ -357,7 +402,7 @@
           <div class="text-xs font-extrabold text-white flex items-center gap-1.5">
             <i class="fa-solid fa-chart-line text-emerald-400"></i> Model Poisson xG
           </div>
-          <span class="text-[9.5px] font-semibold text-slate-400 bg-[#0e121b] px-2 py-0.5 rounded-lg border border-white/[0.06]">Fair Odds (0% Margin)</span>
+          <span class="text-[9.5px] font-semibold text-slate-400 bg-[#0e121b] px-2 py-0.5 rounded-lg border border-white/[0.06]">${d.sampleInfo || 'Fair Odds'}</span>
         </div>
         <div class="grid grid-cols-2 gap-2 text-center">
           <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2">
@@ -426,7 +471,7 @@
         <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
           <div class="text-[11px] font-bold text-amber-400 uppercase tracking-wider">Handicap Eropa (3-Way)</div>
           ${marketRow(`${d.homeName} (-1)`, d.ehMinus1.hW, toFairOdds(d.ehMinus1.hW))}
-          ${marketRow(`Seri (-1)`, d.ehMinus1.d, toFairOdds(d.ehMinus1.d))}
+          ${marketRow('Seri (-1)', d.ehMinus1.d, toFairOdds(d.ehMinus1.d))}
           ${marketRow(`${d.awayName} (+1)`, d.ehMinus1.aW, toFairOdds(d.ehMinus1.aW))}
           ${marketRow(`${d.homeName} (+1)`, d.ehPlus1.hW, toFairOdds(d.ehPlus1.hW))}
           ${marketRow(`${d.awayName} (-1)`, d.ehPlus1.aW, toFairOdds(d.ehPlus1.aW))}
@@ -563,15 +608,16 @@
       fetchTeamGoalStats(ctx.leagueId, ctx.awayId, false)
     ]);
 
-    // Rata-rata serangan & kebobolan + sedikit keunggulan kandang (+10%)
     const lambdaH = clamp(((hStats.scored + aStats.conceded) / 2) * 1.10, 0.35, 3.6);
     const lambdaA = clamp(((aStats.scored + hStats.conceded) / 2) * 0.94, 0.25, 3.2);
+    const sampleInfo = (hStats.sample > 0 || aStats.sample > 0)
+      ? `Data ${hStats.sample} vs ${aStats.sample} laga`
+      : 'Estimasi Standar';
 
-    currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName);
+    currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo);
     renderTipsContent();
   };
 
-  // Kaitkan otomatis ke switchModalTab tanpa perlu ubah modals.js
   const originalSwitch = window.switchModalTab;
   window.switchModalTab = function (tabName) {
     const allTabs = ['summary', 'stats', 'lineup', 'odds', 'tips', 'standings', 'h2h'];
