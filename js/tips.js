@@ -1,5 +1,5 @@
 // ============================================================
-// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE v2
+// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE v3
 // ============================================================
 
 (function () {
@@ -36,6 +36,17 @@
     if (prob >= 0.65) return { label: 'Aman', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
     if (prob >= 0.48) return { label: 'Sedang', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30' };
     return { label: 'Berisiko', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30' };
+  }
+
+  function parseScore(val) {
+    if (val === null || val === undefined) return NaN;
+    if (typeof val === 'number') return val;
+    if (typeof val === 'object') {
+      const n = parseFloat(val.value ?? val.displayValue);
+      return isNaN(n) ? NaN : n;
+    }
+    const n = parseFloat(String(val).trim());
+    return isNaN(n) ? NaN : n;
   }
 
   function calcAsianHandicapFair(matrix, line, side = 'home') {
@@ -187,6 +198,7 @@
       { market: 'Total 1', pick: `${homeName} Over 0.5`, prob: total1Lines[0].overProb },
       { market: 'Total 1', pick: `${homeName} Over 1.5`, prob: total1Lines[1].overProb },
       { market: 'Total 2', pick: `${awayName} Over 0.5`, prob: total2Lines[0].overProb },
+      { market: 'Total 2', pick: `${awayName} Over 1.5`, prob: total2Lines[1].overProb },
       { market: 'Asian Handicap', pick: `${homeName} ${lambdaH >= lambdaA ? '-0.5' : '+0.5'}`, prob: calcAsianHandicapFair(m, lambdaH >= lambdaA ? -0.5 : 0.5, 'home').prob }
     ];
 
@@ -216,24 +228,100 @@
     };
   }
 
-  // ---------- FETCH TEAM FORM (MULTI-LEAGUE FALLBACK) ----------
-  async function fetchTeamGoalStats(leagueId, teamId, isHomeSide) {
-    const fallback = { scored: isHomeSide ? 1.45 : 1.15, conceded: isHomeSide ? 1.10 : 1.35, sample: 0 };
-    if (!teamId) return fallback;
+  // ---------- FETCH REAL FORM FROM ESPN SUMMARY ----------
+  function extractFromLastFive(lastFiveEntry, teamId) {
+    if (!lastFiveEntry || !Array.isArray(lastFiveEntry.events)) return null;
+    let scored = 0, conceded = 0, count = 0;
 
+    for (const evt of lastFiveEntry.events) {
+      let myScore = NaN, oppScore = NaN;
+      const comps = evt.competitions?.[0]?.competitors || evt.competitors || [];
+      if (comps.length === 2) {
+        const me = comps.find(c => String(c.team?.id ?? c.id) === String(teamId));
+        const opp = comps.find(c => String(c.team?.id ?? c.id) !== String(teamId));
+        if (me && opp) {
+          myScore = parseScore(me.score);
+          oppScore = parseScore(opp.score);
+        }
+      } else if (evt.score && typeof evt.score === 'string' && evt.score.includes('-')) {
+        const parts = evt.score.split('-').map(s => parseInt(s.trim(), 10));
+        if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+          const isHome = evt.atVs !== '@';
+          myScore = isHome ? parts[0] : parts[1];
+          oppScore = isHome ? parts[1] : parts[0];
+        }
+      }
+
+      if (!isNaN(myScore) && !isNaN(oppScore)) {
+        scored += myScore;
+        conceded += oppScore;
+        count++;
+      }
+    }
+
+    if (count === 0) return null;
+    return { scored: scored / count, conceded: conceded / count, sample: count };
+  }
+
+  function extractFromPickcenter(summary) {
+    const pc = summary?.pickcenter?.[0];
+    if (!pc) return null;
+    const ou = parseFloat(pc.overUnder);
+    const homeML = parseFloat(pc.homeTeamOdds?.moneyLine);
+    const awayML = parseFloat(pc.awayTeamOdds?.moneyLine);
+    if (isNaN(ou) || ou <= 0) return null;
+
+    const mlToProb = (ml) => {
+      if (isNaN(ml)) return NaN;
+      return ml < 0 ? (-ml) / (-ml + 100) : 100 / (ml + 100);
+    };
+
+    const pH = mlToProb(homeML);
+    const pA = mlToProb(awayML);
+    if (isNaN(pH) || isNaN(pA)) {
+      return { lambdaH: clamp(ou * 0.54, 0.35, 3.6), lambdaA: clamp(ou * 0.46, 0.25, 3.2), label: `Odds O/U ${ou}` };
+    }
+
+    const sum = pH + pA;
+    const shareH = clamp(pH / sum, 0.2, 0.8);
+    return {
+      lambdaH: clamp(ou * shareH, 0.3, 3.8),
+      lambdaA: clamp(ou * (1 - shareH), 0.25, 3.5),
+      label: `Anchor Odds O/U ${ou}`
+    };
+  }
+
+  async function fetchMatchSummary(leagueId, eventId) {
+    if (!eventId) return null;
+    const lId = leagueId || 'eng.1';
+    try {
+      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lId}/summary?event=${eventId}`);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function fetchTeamGoalStats(leagueId, teamId) {
+    if (!teamId) return null;
     const tryLeagues = Array.from(new Set([
       leagueId,
+      'all',
       'uefa.europa.conf', 'uefa.champions', 'uefa.europa',
       'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'ned.1', 'idn.1'
     ].filter(Boolean)));
 
-    for (const lId of tryLeagues.slice(0, 4)) {
+    for (const lId of tryLeagues.slice(0, 5)) {
       try {
         const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lId}/teams/${teamId}/schedule`);
         if (!res.ok) continue;
         const data = await res.json();
         const finished = (data.events || [])
-          .filter(e => e.status?.type?.state === 'post' && e.competitions?.[0]?.competitors?.length === 2)
+          .filter(e => {
+            const st = e.status?.type || e.competitions?.[0]?.status?.type;
+            return (st?.completed === true || st?.state === 'post') && e.competitions?.[0]?.competitors?.length === 2;
+          })
           .sort((a, b) => new Date(b.date) - new Date(a.date))
           .slice(0, 6);
 
@@ -245,8 +333,8 @@
           const me = comps.find(c => String(c.team?.id) === String(teamId));
           const opp = comps.find(c => String(c.team?.id) !== String(teamId));
           if (!me || !opp) return;
-          const myScore = parseFloat(me.score?.value ?? me.score ?? NaN);
-          const oppScore = parseFloat(opp.score?.value ?? opp.score ?? NaN);
+          const myScore = parseScore(me.score);
+          const oppScore = parseScore(opp.score);
           if (!isNaN(myScore) && !isNaN(oppScore)) {
             scored += myScore;
             conceded += oppScore;
@@ -255,19 +343,15 @@
         });
 
         if (count > 0) {
-          return {
-            scored: scored / count,
-            conceded: conceded / count,
-            sample: count
-          };
+          return { scored: scored / count, conceded: conceded / count, sample: count };
         }
       } catch (_) {}
     }
 
-    return fallback;
+    return null;
   }
 
-  // Ambil nama tim bersih dari header modal (tanpa tombol Poster / Apungkan Skor)
+  // Ambil nama tim bersih dari header modal
   function extractTeamNamesFromHeader() {
     const headerEl = document.getElementById('modal-score-header');
     if (!headerEl) return { homeName: 'Tuan Rumah', awayName: 'Tamu' };
@@ -332,7 +416,7 @@
         const a = comps.find(c => c.homeAway === 'away');
         return {
           eventId: found.id || '',
-          leagueId: found.leagueId || 'eng.1',
+          leagueId: found.leagueId || found.league?.slug || 'eng.1',
           homeId: h?.team?.id || '',
           awayId: a?.team?.id || '',
           homeName: h?.team?.shortDisplayName || h?.team?.displayName || homeName,
@@ -400,7 +484,7 @@
           <div class="text-xs font-extrabold text-white flex items-center gap-1.5">
             <i class="fa-solid fa-chart-line text-emerald-400"></i> Model Poisson xG
           </div>
-          <span class="text-[9.5px] font-semibold text-slate-400 bg-[#0e121b] px-2 py-0.5 rounded-lg border border-white/[0.06]">${d.sampleInfo || 'Fair Odds'}</span>
+          <span class="text-[9.5px] font-semibold text-slate-400 bg-[#0e121b] px-2 py-0.5 rounded-lg border border-white/[0.06]">${d.sampleInfo}</span>
         </div>
         <div class="grid grid-cols-2 gap-2 text-center">
           <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2">
@@ -596,21 +680,58 @@
     container.innerHTML = `
       <div class="flex flex-col items-center justify-center py-10 text-slate-400 gap-2">
         <i class="fa-solid fa-circle-notch fa-spin text-xl text-emerald-400"></i>
-        <p class="text-xs font-semibold">Menghitung pasaran Poisson...</p>
+        <p class="text-xs font-semibold">Mengambil data laga asli & menghitung Poisson...</p>
       </div>
     `;
 
     const ctx = getActiveMatchContext();
-    const [hStats, aStats] = await Promise.all([
-      fetchTeamGoalStats(ctx.leagueId, ctx.homeId, true),
-      fetchTeamGoalStats(ctx.leagueId, ctx.awayId, false)
-    ]);
+    const summary = await fetchMatchSummary(ctx.leagueId, ctx.eventId);
 
-    const lambdaH = clamp(((hStats.scored + aStats.conceded) / 2) * 1.10, 0.35, 3.6);
-    const lambdaA = clamp(((aStats.scored + hStats.conceded) / 2) * 0.94, 0.25, 3.2);
-    const sampleInfo = (hStats.sample > 0 || aStats.sample > 0)
-      ? `Data ${hStats.sample} vs ${aStats.sample} laga`
-      : 'Estimasi Standar';
+    // 1. Coba ambil form 5 laga terakhir langsung dari summary.lastFiveGames
+    let hStats = null, aStats = null;
+    if (Array.isArray(summary?.lastFiveGames) && summary.lastFiveGames.length >= 2) {
+      const hEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.homeId)) || summary.lastFiveGames[0];
+      const aEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.awayId)) || summary.lastFiveGames[1];
+      hStats = extractFromLastFive(hEntry, hEntry?.team?.id || ctx.homeId);
+      aStats = extractFromLastFive(aEntry, aEntry?.team?.id || ctx.awayId);
+    }
+
+    // 2. Fallback: ambil dari /teams/{id}/schedule (termasuk lintas kompetisi)
+    if (!hStats || !aStats) {
+      const [sh, sa] = await Promise.all([
+        hStats ? Promise.resolve(hStats) : fetchTeamGoalStats(ctx.leagueId, ctx.homeId),
+        aStats ? Promise.resolve(aStats) : fetchTeamGoalStats(ctx.leagueId, ctx.awayId)
+      ]);
+      hStats = sh;
+      aStats = sa;
+    }
+
+    let lambdaH, lambdaA, sampleInfo;
+
+    if (hStats && aStats) {
+      lambdaH = clamp(((hStats.scored + aStats.conceded) / 2) * 1.10, 0.30, 3.8);
+      lambdaA = clamp(((aStats.scored + hStats.conceded) / 2) * 0.94, 0.25, 3.4);
+      sampleInfo = `Data ${hStats.sample} vs ${aStats.sample} laga`;
+    } else {
+      // 3. Fallback ke anchor odds asli ESPN jika ada
+      const anchor = extractFromPickcenter(summary);
+      if (anchor) {
+        lambdaH = anchor.lambdaH;
+        lambdaA = anchor.lambdaA;
+        sampleInfo = anchor.label;
+      } else {
+        container.innerHTML = `
+          <div class="bg-[#131822] border border-white/[0.08] rounded-2xl p-5 text-center space-y-2">
+            <i class="fa-solid fa-triangle-exclamation text-amber-400 text-xl"></i>
+            <div class="text-xs font-bold text-white">Data form & odds asli belum tersedia</div>
+            <p class="text-[11px] text-slate-400">
+              Sumber data untuk <b>${ctx.homeName}</b> vs <b>${ctx.awayName}</b> tidak mengembalikan riwayat skor maupun odds.
+            </p>
+          </div>
+        `;
+        return;
+      }
+    }
 
     currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo);
     renderTipsContent();
