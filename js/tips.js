@@ -1,5 +1,5 @@
 // ============================================================
-// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE v4
+// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE v5
 // ============================================================
 
 (function () {
@@ -122,7 +122,7 @@
   function evaluatePick(pick, hScore, aScore) {
     if (!pick || isNaN(hScore) || isNaN(aScore)) return null;
     const total = hScore + aScore;
-    let status = 'LOSE'; // WIN | LOSE | PUSH
+    let status = 'LOSE';
 
     switch (pick.rule) {
       case '1X2_H':
@@ -180,8 +180,49 @@
     return status;
   }
 
+  // ---------- ALASAN OTOMATIS UNTUK 1 TIPS TERBAIK ----------
+  function buildPickReason(pick, lambdaH, lambdaA, homeName, awayName, hStats, aStats) {
+    const totalXg = lambdaH + lambdaA;
+    const gap = Math.abs(lambdaH - lambdaA);
+    const fH = hStats ? `(${hStats.scored.toFixed(1)} gol, ${hStats.conceded.toFixed(1)} kebobolan)` : '';
+    const fA = aStats ? `(${aStats.scored.toFixed(1)} gol, ${aStats.conceded.toFixed(1)} kebobolan)` : '';
+
+    switch (pick.rule) {
+      case '1X2_H':
+        return `${homeName} unggul jauh secara xG (${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}), selisih ${gap.toFixed(2)} gol dengan dukungan faktor kandang. ${fH}`.trim();
+      case '1X2_A':
+        return `${awayName} lebih dominan meski tandang (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}). ${fA}`.trim();
+      case 'AH_H':
+        if (pick.line === 0) return `Peluang ${homeName} sedikit di atas ${awayName} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); line (0) aman kalau skor berakhir seri.`;
+        if (pick.line < 0) return `${homeName} dominan di laga ini dengan xG ${lambdaH.toFixed(2)} berbanding ${lambdaA.toFixed(2)}, berpotensi menang lebih dari 1 gol.`;
+        return `Laga cenderung ketat (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); ${homeName} punya peluang besar terhindar dari kekalahan.`;
+      case 'AH_A':
+        if (pick.line === 0) return `${awayName} unggul tipis (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}); line (0) mengembalikan modal jika imbang.`;
+        if (pick.line < 0) return `${awayName} diproyeksikan menguasai pertandingan (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}), cocok untuk handicap minus.`;
+        return `${awayName} cukup solid untuk mengimbangi tuan rumah (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}).`;
+      case 'OU_OVER':
+        return `Proyeksi total gol tinggi (${totalXg.toFixed(2)} xG). Lini serang kedua tim cukup produktif${hStats && aStats ? ` — rata-rata gabungan ${(hStats.scored + aStats.scored).toFixed(1)} gol/laga.` : '.'}`;
+      case 'OU_UNDER':
+        return `Proyeksi total gol rendah (${totalXg.toFixed(2)} xG). Kedua tim cenderung bermain rapat dan minim peluang bersih.`;
+      case 'BTTS_YES':
+        return `Kedua tim sama-sama berpotensi cetak gol (xG ${lambdaH.toFixed(2)} & ${lambdaA.toFixed(2)}) dan pertahanan keduanya cukup terbuka.`;
+      case 'BTTS_NO':
+        return `Salah satu tim diproyeksikan sulit menembus pertahanan lawan (xG terendah ${Math.min(lambdaH, lambdaA).toFixed(2)}).`;
+      case 'T1_OVER':
+        return `${homeName} sangat tajam di kandang dengan proyeksi ${lambdaH.toFixed(2)} gol ${fH}`.trim() + '.';
+      case 'T2_OVER':
+        return `${awayName} punya potensi serangan tinggi dengan proyeksi ${lambdaA.toFixed(2)} gol ${fA}`.trim() + '.';
+      case 'DC_1X':
+        return `Laga relatif berimbang, tapi ${homeName} punya keuntungan kandang (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}).`;
+      case 'DC_X2':
+        return `Laga relatif berimbang, tapi ${awayName} sedikit lebih unggul (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}).`;
+      default:
+        return `Dipilih dari kombinasi peluang terbaik model Poisson (${toPct(pick.prob)}) dengan xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}.`;
+    }
+  }
+
   // ---------- GENERATE ALL MARKETS & 1 BEST PICK ----------
-  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult) {
+  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, hStats, aStats) {
     const m = buildMatrix(lambdaH, lambdaA);
     const m1H = buildMatrix(lambdaH * 0.44, lambdaA * 0.44);
 
@@ -256,7 +297,6 @@
     const totalXg = lambdaH + lambdaA;
     const gapXg = lambdaH - lambdaA;
 
-    // Kandidat lengkap dengan rule evaluasi & skor kesesuaian profil laga
     const candidates = [
       { market: '1X2', pick: `${homeName} Menang (1)`, prob: pHome, rule: '1X2_H', bonus: gapXg >= 0.7 ? 0.08 : 0 },
       { market: '1X2', pick: `${awayName} Menang (2)`, prob: pAway, rule: '1X2_A', bonus: gapXg <= -0.7 ? 0.08 : 0 },
@@ -278,7 +318,6 @@
       { market: 'Asian Handicap', pick: `AH ${awayName} +0.5`, prob: ahAPlus05.prob, rule: 'AH_A', line: 0.5, bonus: -0.06 }
     ];
 
-    // Skor "sweet spot": peluang ideal di kisaran 52% - 72% (odds ~1.39 - 1.92) + kecocokan profil xG
     const scoredCandidates = candidates
       .filter(c => c.prob >= 0.48 && c.prob <= 0.78)
       .map(c => {
@@ -296,20 +335,20 @@
       line: 2.5
     };
 
-    // Evaluasi status jika pertandingan sudah FT
+    const bestPickReason = buildPickReason(bestPick, lambdaH, lambdaA, homeName, awayName, hStats, aStats);
+
     let bestPickStatus = null;
     if (finalResult && finalResult.isFinished) {
       bestPickStatus = evaluatePick(bestPick, finalResult.homeScore, finalResult.awayScore);
     }
 
-    // 2 alternatif lain dari pasar yang berbeda untuk kartu tambahan
     const otherPicks = scoredCandidates
       .filter(c => c.market !== bestPick.market)
       .slice(0, 2);
 
     return {
       lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult,
-      bestPick, bestPickStatus, otherPicks,
+      bestPick, bestPickReason, bestPickStatus, otherPicks,
       oneXtwo: { pHome, pDraw, pAway },
       dc: { p1X: pHome + pDraw, pX2: pDraw + pAway, p12: pHome + pAway },
       ehMinus1, ehPlus1,
@@ -392,7 +431,6 @@
   }
 
   function extractFinalScore(summary, ctx) {
-    // 1. Cek dari summary.header
     const hComp = summary?.header?.competitions?.[0];
     if (hComp) {
       const st = hComp.status?.type;
@@ -408,7 +446,6 @@
       }
     }
 
-    // 2. Fallback dari ctx (cachedEvents)
     if (ctx.isFinished && !isNaN(ctx.homeScore) && !isNaN(ctx.awayScore)) {
       return { isFinished: true, homeScore: ctx.homeScore, awayScore: ctx.awayScore };
     }
@@ -625,7 +662,7 @@
     const bpRisk = getRiskMeta(bp.prob);
 
     const bestPickCard = `
-      <div class="bg-[#131822] border border-emerald-500/30 rounded-2xl p-3.5 space-y-2">
+      <div class="bg-[#131822] border border-emerald-500/30 rounded-2xl p-3.5 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5">
             <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9.5px] font-black uppercase tracking-wider">1 Tips Terbaik</span>
@@ -642,6 +679,10 @@
             <div class="text-base font-black text-emerald-400">${toFairOdds(bp.prob)}</div>
             <div class="text-[10px] font-bold text-slate-400">${toPct(bp.prob)}</div>
           </div>
+        </div>
+        <div class="pt-2 border-t border-white/[0.06] text-[10.5px] leading-relaxed text-slate-300 flex items-start gap-1.5">
+          <i class="fa-solid fa-circle-info text-emerald-400 mt-0.5 shrink-0"></i>
+          <span>${d.bestPickReason}</span>
         </div>
       </div>
     `;
@@ -897,7 +938,7 @@
       }
     }
 
-    currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult);
+    currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats);
     renderTipsContent();
   };
 
