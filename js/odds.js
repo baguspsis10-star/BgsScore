@@ -1,4 +1,6 @@
-// ODDS DECIMAL REAL-MARKET & MOVEMENT TRACKER MODULE (MODERN OBSIDIAN MATTE + IMPLIED PROBABILITY & VALUE ALERT)
+// ============================================================
+// ODDS DECIMAL REAL-MARKET & MOVEMENT TRACKER MODULE (MONOCHROME OBSIDIAN)
+// ============================================================
 
 // Cache histori Odds per pertandingan
 let oddsHistoryCache = JSON.parse(localStorage.getItem('bgs_odds_history') || '{}');
@@ -9,7 +11,7 @@ let activeOddsRenderContext = null;
 // Konversi Odds American (+150, -120) / String ke Decimal (2.50, 1.83)
 function parseToDecimalOdds(rawVal) {
   if (rawVal === undefined || rawVal === null || rawVal === '') return null;
-  
+
   const num = parseFloat(rawVal);
   if (!isNaN(num) && num >= 1.01 && num <= 100) {
     return num.toFixed(2);
@@ -147,10 +149,10 @@ function renderOddsTabContent(data, eventId) {
   if (!realHome || !realAway) {
     activeOddsRenderContext = null;
     container.innerHTML = `
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-8 text-center space-y-2 shadow-xl">
-        <i class="fa-solid fa-coins text-3xl text-amber-400 mb-2 block"></i>
-        <h4 class="text-xs font-bold text-white uppercase tracking-wider">Pasaran Odds Belum Tersedia</h4>
-        <p class="text-[10px] text-slate-400">Bookmaker resmi belum merilis pasaran bursa taruhan untuk pertandingan ini.</p>
+      <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-8 text-center space-y-1.5">
+        <i class="fa-solid fa-coins text-2xl text-slate-600 mb-1 block"></i>
+        <h4 class="text-[12px] font-semibold text-slate-200">Pasaran Odds Belum Tersedia</h4>
+        <p class="text-[11px] text-slate-500">Bookmaker resmi belum merilis pasaran untuk pertandingan ini.</p>
       </div>
     `;
     return;
@@ -194,50 +196,50 @@ function renderOddsTabContent(data, eventId) {
     const prevLog = allLogs[idx - 1];
 
     const getTrendBadge = (curr, prev) => {
-      if (!prev) return `<span class="text-white font-bold">${curr}</span>`;
+      if (!prev) return `<span class="text-slate-100 font-semibold">${curr}</span>`;
       const c = parseFloat(curr);
       const p = parseFloat(prev);
-      if (c > p) return `<span class="text-emerald-400 font-bold flex items-center justify-center gap-0.5">${curr} <i class="fa-solid fa-caret-up text-[10px]"></i></span>`;
-      if (c < p) return `<span class="text-rose-400 font-bold flex items-center justify-center gap-0.5">${curr} <i class="fa-solid fa-caret-down text-[10px]"></i></span>`;
-      return `<span class="text-white font-bold">${curr}</span>`;
+      if (c > p) return `<span class="text-slate-100 font-semibold inline-flex items-center justify-center gap-1">${curr}<i class="fa-solid fa-caret-up text-[9px] text-emerald-400"></i></span>`;
+      if (c < p) return `<span class="text-slate-100 font-semibold inline-flex items-center justify-center gap-1">${curr}<i class="fa-solid fa-caret-down text-[9px] text-rose-400"></i></span>`;
+      return `<span class="text-slate-200 font-medium">${curr}</span>`;
     };
 
     return `
-      <tr class="border-b border-white/[0.05] text-[11px] hover:bg-white/[0.04] transition tabular-nums">
-        <td class="py-2 px-2 text-center font-bold text-slate-400">${idx === 0 ? '<span class="bg-sky-500/15 text-sky-400 border border-sky-500/30 px-1.5 py-0.5 rounded text-[9px]">Awal</span>' : log.minute}</td>
-        <td class="py-2 px-2 text-center">${getTrendBadge(log.home, prevLog?.home)}</td>
-        <td class="py-2 px-2 text-center">${getTrendBadge(log.draw, prevLog?.draw)}</td>
-        <td class="py-2 px-2 text-center">${getTrendBadge(log.away, prevLog?.away)}</td>
-        <td class="py-2 px-1 text-center text-[9px] text-slate-500">${log.timestamp || '-'}</td>
+      <tr class="border-b border-white/[0.05] last:border-b-0 text-[11px] hover:bg-white/[0.02] transition tabular-nums">
+        <td class="py-2.5 px-2 text-center font-medium text-slate-400">${idx === 0 ? '<span class="bg-white/[0.06] text-slate-200 border border-white/[0.08] px-2 py-0.5 rounded-full text-[9.5px] font-semibold">Awal</span>' : log.minute}</td>
+        <td class="py-2.5 px-2 text-center">${getTrendBadge(log.home, prevLog?.home)}</td>
+        <td class="py-2.5 px-2 text-center">${getTrendBadge(log.draw, prevLog?.draw)}</td>
+        <td class="py-2.5 px-2 text-center">${getTrendBadge(log.away, prevLog?.away)}</td>
+        <td class="py-2.5 px-2 text-center text-[10px] text-slate-500">${log.timestamp || '-'}</td>
       </tr>
     `;
   }).reverse().join('');
 
   container.innerHTML = `
-    <div class="space-y-3.5">
+    <div class="space-y-3">
       <!-- CURRENT / LIVE ODDS CARD -->
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-4 shadow-xl space-y-3">
-        <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
-          <span class="text-xs font-black text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-            <i class="fa-solid fa-chart-line"></i> Odds Desimal 1x2 (${state === 'in' ? 'Live' : 'Sebelum Laga'})
+      <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.06]">
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider truncate">
+            Odds 1X2 · ${state === 'in' ? 'Live' : 'Pre-Match'}
           </span>
-          <span class="text-[9.5px] text-amber-300 font-bold bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-md flex items-center gap-1">
-            <i class="fa-solid fa-building-columns text-[8px]"></i> ${providerName}
+          <span class="text-[10px] text-slate-300 font-medium bg-white/[0.05] border border-white/[0.08] px-2.5 py-0.5 rounded-full shrink-0">
+            ${providerName}
           </span>
         </div>
 
         <div class="grid grid-cols-3 gap-2 text-center tabular-nums">
-          <div class="bg-[#0e121b] p-2.5 rounded-xl border border-white/[0.06]">
-            <span class="text-[10px] font-bold text-slate-400 block truncate mb-1">${homeName} (1)</span>
-            <span class="text-base font-black text-emerald-400">${currentOdds.home}</span>
+          <div class="bg-[#0c0f15] px-2.5 py-3 rounded-xl border border-white/[0.06]">
+            <span class="text-[10px] font-medium text-slate-400 block truncate mb-1">${homeName} (1)</span>
+            <span class="text-[16px] font-bold text-white leading-none">${currentOdds.home}</span>
           </div>
-          <div class="bg-[#0e121b] p-2.5 rounded-xl border border-white/[0.06]">
-            <span class="text-[10px] font-bold text-slate-400 block mb-1">Seri (X)</span>
-            <span class="text-base font-black text-amber-400">${currentOdds.draw}</span>
+          <div class="bg-[#0c0f15] px-2.5 py-3 rounded-xl border border-white/[0.06]">
+            <span class="text-[10px] font-medium text-slate-400 block mb-1">Seri (X)</span>
+            <span class="text-[16px] font-bold text-white leading-none">${currentOdds.draw}</span>
           </div>
-          <div class="bg-[#0e121b] p-2.5 rounded-xl border border-white/[0.06]">
-            <span class="text-[10px] font-bold text-slate-400 block truncate mb-1">${awayName} (2)</span>
-            <span class="text-base font-black text-sky-400">${currentOdds.away}</span>
+          <div class="bg-[#0c0f15] px-2.5 py-3 rounded-xl border border-white/[0.06]">
+            <span class="text-[10px] font-medium text-slate-400 block truncate mb-1">${awayName} (2)</span>
+            <span class="text-[16px] font-bold text-white leading-none">${currentOdds.away}</span>
           </div>
         </div>
       </div>
@@ -246,23 +248,21 @@ function renderOddsTabContent(data, eventId) {
       <div id="odds-implied-value-slot">${impliedValueHtml}</div>
 
       <!-- ODDS HISTORY LOG TABLE -->
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 shadow-xl space-y-2">
-        <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
-          <span class="text-xs font-black text-white flex items-center gap-1.5">
-            <i class="fa-solid fa-clock-rotate-left text-amber-400"></i> Rekam Jejak Pergerakan Odds
-          </span>
-          <span class="text-[9px] text-slate-400">Menit ke Menit</span>
+      <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Pergerakan Odds</span>
+          <span class="text-[10px] text-slate-500">Riwayat</span>
         </div>
 
-        <div class="w-full overflow-hidden rounded-xl border border-white/[0.05]">
+        <div class="w-full overflow-hidden rounded-xl border border-white/[0.06] bg-[#0c0f15]">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="text-[9.5px] text-slate-400 uppercase bg-[#0e121b] border-b border-white/[0.07]">
-                <th class="py-1.5 px-2 text-center">Waktu</th>
-                <th class="py-1.5 px-2 text-center text-emerald-400">1 (Home)</th>
-                <th class="py-1.5 px-2 text-center text-amber-400">X (Draw)</th>
-                <th class="py-1.5 px-2 text-center text-sky-400">2 (Away)</th>
-                <th class="py-1.5 px-1 text-center">Jam</th>
+              <tr class="text-[9.5px] font-semibold text-slate-500 uppercase tracking-wider border-b border-white/[0.06]">
+                <th class="py-2 px-2 text-center">Waktu</th>
+                <th class="py-2 px-2 text-center">1</th>
+                <th class="py-2 px-2 text-center">X</th>
+                <th class="py-2 px-2 text-center">2</th>
+                <th class="py-2 px-2 text-center">Jam</th>
               </tr>
             </thead>
             <tbody>

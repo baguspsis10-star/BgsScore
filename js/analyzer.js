@@ -1,4 +1,6 @@
-// BGS MATCH & ODDS ANALYZER MODULE (CLEAN MONOCHROME OBSIDIAN UI + ALL COMPETITIONS)
+// ============================================================
+// BGS MATCH & ODDS ANALYZER MODULE (MONOCHROME OBSIDIAN THEME)
+// ============================================================
 
 const BGSAnalyzer = (() => {
   // 1. ANALISIS 5 LAGA TERAKHIR SEMUA AJANG (LIGA, CUP, UCL, DLL.)
@@ -120,7 +122,7 @@ const BGSAnalyzer = (() => {
     };
   }
 
-  // RENDER KARTU TREN GOL & PERFORMA KANDANG/TANDANG (MONOKROM MODERN & KALEM)
+  // RENDER KARTU TREN GOL & PERFORMA KANDANG/TANDANG (MONOKROM MODERN)
   function renderFormAndSplitHTML(homeForm, awayForm, homeSplit, awaySplit, homeName, awayName) {
     if (!homeForm && !awayForm && !homeSplit && !awaySplit) return '';
 
@@ -128,9 +130,9 @@ const BGSAnalyzer = (() => {
     const aName = awayName || awayForm?.teamName || 'Tamu';
 
     const renderDualMetricBar = (title, subtitle, hCount, hPlayed, hPct, aCount, aPlayed, aPct) => `
-      <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2.5 space-y-2">
+      <div class="bg-[#0c0f15] border border-white/[0.06] rounded-xl p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-semibold text-slate-200">${title}</span>
+          <span class="text-[11px] font-medium text-slate-200">${title}</span>
           <span class="text-[9.5px] text-slate-500">${subtitle}</span>
         </div>
 
@@ -138,22 +140,22 @@ const BGSAnalyzer = (() => {
           <!-- Tuan Rumah -->
           <div class="space-y-1">
             <div class="flex items-center justify-between text-[10.5px]">
-              <span class="text-slate-400">${hCount}/${hPlayed} laga</span>
-              <span class="font-bold text-slate-100">${hPct}%</span>
+              <span class="text-slate-500">${hCount}/${hPlayed} laga</span>
+              <span class="font-bold text-white">${hPct}%</span>
             </div>
-            <div class="w-full h-1 bg-white/[0.07] rounded-full overflow-hidden">
-              <div class="h-full bg-slate-200 rounded-full transition-all duration-500" style="width: ${hPct}%"></div>
+            <div class="w-full h-1 bg-white/[0.06] rounded-full overflow-hidden">
+              <div class="h-full bg-slate-100 rounded-full transition-all duration-500" style="width: ${hPct}%"></div>
             </div>
           </div>
 
           <!-- Tamu -->
           <div class="space-y-1">
             <div class="flex items-center justify-between text-[10.5px]">
-              <span class="text-slate-400">${aCount}/${aPlayed} laga</span>
-              <span class="font-bold text-emerald-400">${aPct}%</span>
+              <span class="text-slate-500">${aCount}/${aPlayed} laga</span>
+              <span class="font-bold text-slate-300">${aPct}%</span>
             </div>
-            <div class="w-full h-1 bg-white/[0.07] rounded-full overflow-hidden">
-              <div class="h-full bg-emerald-400/85 rounded-full transition-all duration-500" style="width: ${aPct}%"></div>
+            <div class="w-full h-1 bg-white/[0.06] rounded-full overflow-hidden">
+              <div class="h-full bg-slate-500 rounded-full transition-all duration-500" style="width: ${aPct}%"></div>
             </div>
           </div>
         </div>
@@ -161,38 +163,36 @@ const BGSAnalyzer = (() => {
     `;
 
     const renderComparisonRow = (label, hVal, aVal, unit = '') => `
-      <div class="flex items-center justify-between py-2 px-3 text-[11px] tabular-nums">
-        <span class="font-bold text-slate-100 w-16 text-left">${hVal}${unit}</span>
+      <div class="flex items-center justify-between py-2.5 px-3 text-[11px] tabular-nums">
+        <span class="font-semibold text-white w-16 text-left">${hVal}${unit}</span>
         <span class="text-slate-400 text-center flex-1">${label}</span>
-        <span class="font-bold text-emerald-400 w-16 text-right">${aVal}${unit}</span>
+        <span class="font-semibold text-slate-300 w-16 text-right">${aVal}${unit}</span>
       </div>
     `;
 
     let formCardHtml = '';
     if (homeForm && awayForm) {
       formCardHtml = `
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 space-y-3">
-          <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
+        <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.06]">
             <div>
-              <span class="text-xs font-bold text-white flex items-center gap-1.5">
-                <i class="fa-solid fa-chart-simple text-slate-400 text-[11px]"></i> Statistik 5 Laga Terakhir
-              </span>
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Statistik 5 Laga Terakhir</span>
               <span class="text-[9.5px] text-slate-500 block mt-0.5">Semua ajang resmi (Liga, Cup & Eropa)</span>
             </div>
-            <span class="text-[9px] font-semibold text-slate-400 bg-white/[0.04] border border-white/[0.07] px-2 py-0.5 rounded-md">
+            <span class="text-[9.5px] font-medium text-slate-400 bg-white/[0.04] border border-white/[0.07] px-2 py-0.5 rounded-full">
               5 Laga
             </span>
           </div>
 
           <!-- Header Nama Tim -->
-          <div class="grid grid-cols-2 gap-3 px-1 text-[11px] font-bold">
-            <div class="flex items-center gap-1.5 text-slate-200 truncate">
-              <span class="w-1.5 h-1.5 rounded-full bg-slate-200 shrink-0"></span>
+          <div class="grid grid-cols-2 gap-3 px-0.5 text-[11px] font-semibold">
+            <div class="flex items-center gap-1.5 text-white truncate">
+              <span class="w-1.5 h-1.5 rounded-full bg-slate-100 shrink-0"></span>
               <span class="truncate">${hName}</span>
             </div>
-            <div class="flex items-center justify-end gap-1.5 text-slate-200 truncate">
+            <div class="flex items-center justify-end gap-1.5 text-slate-300 truncate">
               <span class="truncate">${aName}</span>
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0"></span>
             </div>
           </div>
 
@@ -219,7 +219,7 @@ const BGSAnalyzer = (() => {
           </div>
 
           <!-- Tabel Rincian Angka -->
-          <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl divide-y divide-white/[0.05]">
+          <div class="bg-[#0c0f15] border border-white/[0.06] rounded-xl divide-y divide-white/[0.05]">
             ${renderComparisonRow('Rata-rata Cetak Gol', homeForm.avgGf, awayForm.avgGf, ' gol')}
             ${renderComparisonRow('Rata-rata Kebobolan', homeForm.avgGa, awayForm.avgGa, ' gol')}
             ${renderComparisonRow('Nirbobol (Clean Sheet)', `${homeForm.cleanSheets}/${homeForm.played}`, `${awayForm.cleanSheets}/${awayForm.played}`, 'x')}
@@ -232,35 +232,33 @@ const BGSAnalyzer = (() => {
     let splitCardHtml = '';
     if (homeSplit && awaySplit) {
       splitCardHtml = `
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
-            <span class="text-xs font-bold text-white flex items-center gap-1.5">
-              <i class="fa-solid fa-house-flag text-slate-400 text-[11px]"></i> Rekor Kandang vs Tandang
-            </span>
-            <span class="text-[9.5px] text-slate-500">Klasemen Liga</span>
+        <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between pb-2 border-b border-white/[0.06]">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Kandang vs Tandang</span>
+            <span class="text-[10px] text-slate-500">Klasemen Liga</span>
           </div>
 
           <div class="grid grid-cols-2 gap-2.5 text-[11px] tabular-nums">
-            <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2.5 space-y-1.5">
+            <div class="bg-[#0c0f15] border border-white/[0.06] rounded-xl p-3 space-y-1.5">
               <div class="flex items-center justify-between gap-1">
-                <span class="font-semibold text-slate-200 truncate">${hName}</span>
-                <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 shrink-0">Kandang</span>
+                <span class="font-semibold text-white truncate">${hName}</span>
+                <span class="text-[9px] font-medium px-1.5 py-0.5 rounded bg-white/[0.07] text-slate-200 shrink-0">Kandang</span>
               </div>
-              <div class="text-sm font-extrabold text-white">${homeSplit.w}M - ${homeSplit.d}S - ${homeSplit.l}K</div>
-              <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <div class="text-sm font-bold text-white">${homeSplit.w}M - ${homeSplit.d}S - ${homeSplit.l}K</div>
+              <div class="flex items-center justify-between text-[10px] text-slate-500">
                 <span>Menang <strong class="text-slate-200">${homeSplit.winRate}%</strong></span>
                 <span>Gol <strong class="text-slate-200">${homeSplit.gf}:${homeSplit.ga}</strong></span>
               </div>
             </div>
 
-            <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2.5 space-y-1.5">
+            <div class="bg-[#0c0f15] border border-white/[0.06] rounded-xl p-3 space-y-1.5">
               <div class="flex items-center justify-between gap-1">
                 <span class="font-semibold text-slate-200 truncate">${aName}</span>
-                <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 shrink-0">Tandang</span>
+                <span class="text-[9px] font-medium px-1.5 py-0.5 rounded bg-white/[0.05] text-slate-400 shrink-0">Tandang</span>
               </div>
-              <div class="text-sm font-extrabold text-white">${awaySplit.w}M - ${awaySplit.d}S - ${awaySplit.l}K</div>
-              <div class="flex items-center justify-between text-[10px] text-slate-400">
-                <span>Menang <strong class="text-emerald-400">${awaySplit.winRate}%</strong></span>
+              <div class="text-sm font-bold text-slate-200">${awaySplit.w}M - ${awaySplit.d}S - ${awaySplit.l}K</div>
+              <div class="flex items-center justify-between text-[10px] text-slate-500">
+                <span>Menang <strong class="text-slate-200">${awaySplit.winRate}%</strong></span>
                 <span>Gol <strong class="text-slate-200">${awaySplit.gf}:${awaySplit.ga}</strong></span>
               </div>
             </div>
@@ -289,7 +287,7 @@ const BGSAnalyzer = (() => {
     const impA = Math.max(0, 100 - impH - impD);
     const overround = ((sum - 1) * 100).toFixed(1);
 
-    let valueAlerts = [];
+    const valueAlerts = [];
     if (homeForm && homeForm.played >= 3) {
       const diffH = homeForm.winRatePct - impH;
       if (diffH >= 18) {
@@ -305,44 +303,49 @@ const BGSAnalyzer = (() => {
 
     const alertHtml = valueAlerts.length > 0
       ? `
-        <div class="mt-2.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 flex items-start gap-2">
-          <i class="fa-solid fa-bolt text-amber-400 text-xs mt-0.5 shrink-0"></i>
-          <div class="text-[10.5px] text-amber-200 leading-snug">
-            <span class="font-bold uppercase tracking-wider text-amber-300 block mb-0.5">Peluang Menarik (Value Alert)</span>
-            ${valueAlerts.join(' ')}
+        <div class="pt-2.5 border-t border-white/[0.06] flex items-start gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 mt-1.5 shrink-0"></span>
+          <div class="text-[11px] text-slate-300 leading-relaxed">
+            <span class="font-semibold text-amber-300">Value Alert:</span> ${valueAlerts.join(' ')}
           </div>
         </div>
       `
       : '';
 
     return `
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
-          <span class="text-xs font-bold text-white flex items-center gap-1.5">
-            <i class="fa-solid fa-scale-balanced text-slate-400 text-[11px]"></i> Peluang Tersirat dari Odds
-          </span>
-          <span class="text-[9px] font-semibold text-slate-400 bg-white/[0.04] px-2 py-0.5 rounded-md">
-            Margin: ${overround}%
+      <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Peluang Tersirat</span>
+          <span class="text-[10px] font-medium text-slate-400 bg-white/[0.04] border border-white/[0.07] px-2 py-0.5 rounded-full tabular-nums">
+            Margin ${overround}%
           </span>
         </div>
 
         <div class="grid grid-cols-3 gap-2 text-center tabular-nums">
-          <div class="bg-[#0e121b] p-2 rounded-xl border border-white/[0.06]">
-            <div class="text-[9.5px] text-slate-400 font-medium truncate">${homeName || 'Home'} (${h.toFixed(2)})</div>
-            <div class="text-sm font-extrabold text-white mt-0.5">${impH}%</div>
-            ${homeForm ? `<div class="text-[9px] text-slate-400 mt-0.5">Menang 5L: <span class="text-slate-200 font-semibold">${homeForm.winRatePct}%</span></div>` : ''}
+          <div class="bg-[#0c0f15] px-2 py-2.5 rounded-xl border border-white/[0.06]">
+            <div class="text-[10px] text-slate-500 font-medium truncate">${homeName || 'Home'}</div>
+            <div class="text-[15px] font-bold text-white mt-0.5">${impH}%</div>
+            ${homeForm ? `<div class="text-[9.5px] text-slate-500 mt-0.5">5L: <span class="text-slate-300 font-semibold">${homeForm.winRatePct}%</span></div>` : ''}
           </div>
-          <div class="bg-[#0e121b] p-2 rounded-xl border border-white/[0.06]">
-            <div class="text-[9.5px] text-slate-400 font-medium">Seri (${d.toFixed(2)})</div>
-            <div class="text-sm font-extrabold text-slate-300 mt-0.5">${impD}%</div>
-            <div class="text-[9px] text-slate-500 mt-0.5">Peluang Odds</div>
+          <div class="bg-[#0c0f15] px-2 py-2.5 rounded-xl border border-white/[0.06]">
+            <div class="text-[10px] text-slate-500 font-medium">Seri</div>
+            <div class="text-[15px] font-bold text-slate-300 mt-0.5">${impD}%</div>
+            <div class="text-[9.5px] text-slate-600 mt-0.5">Implied</div>
           </div>
-          <div class="bg-[#0e121b] p-2 rounded-xl border border-white/[0.06]">
-            <div class="text-[9.5px] text-slate-400 font-medium truncate">${awayName || 'Away'} (${a.toFixed(2)})</div>
-            <div class="text-sm font-extrabold text-emerald-400 mt-0.5">${impA}%</div>
-            ${awayForm ? `<div class="text-[9px] text-slate-400 mt-0.5">Menang 5L: <span class="text-slate-200 font-semibold">${awayForm.winRatePct}%</span></div>` : ''}
+          <div class="bg-[#0c0f15] px-2 py-2.5 rounded-xl border border-white/[0.06]">
+            <div class="text-[10px] text-slate-500 font-medium truncate">${awayName || 'Away'}</div>
+            <div class="text-[15px] font-bold text-slate-200 mt-0.5">${impA}%</div>
+            ${awayForm ? `<div class="text-[9.5px] text-slate-500 mt-0.5">5L: <span class="text-slate-300 font-semibold">${awayForm.winRatePct}%</span></div>` : ''}
           </div>
         </div>
+
+        <!-- Bar distribusi peluang monokrom -->
+        <div class="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden flex gap-[2px]">
+          <div class="h-full bg-slate-100 rounded-l-full transition-all duration-500" style="width:${impH}%"></div>
+          <div class="h-full bg-slate-500 transition-all duration-500" style="width:${impD}%"></div>
+          <div class="h-full bg-slate-700 rounded-r-full transition-all duration-500" style="width:${impA}%"></div>
+        </div>
+
         ${alertHtml}
       </div>
     `;
@@ -369,34 +372,32 @@ const BGSAnalyzer = (() => {
     const aDom = 100 - hDom;
 
     return `
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 space-y-3">
-        <div class="flex items-center justify-between pb-2 border-b border-white/[0.07]">
-          <span class="text-xs font-bold text-white flex items-center gap-1.5">
-            <i class="fa-solid fa-fire-flame-curved text-slate-400 text-[11px]"></i> Tekanan & Akurasi Serangan
-          </span>
-          <span class="text-[9.5px] text-slate-500">Statistik Laga</span>
+      <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between pb-2 border-b border-white/[0.06]">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Tekanan & Akurasi</span>
+          <span class="text-[10px] text-slate-500">Statistik Laga</span>
         </div>
 
         <div class="space-y-1.5">
-          <div class="flex items-center justify-between text-[11px] font-bold tabular-nums">
-            <span class="text-slate-200">${homeName} <span class="text-white">${hDom}%</span></span>
-            <span class="text-[9.5px] text-slate-400 uppercase tracking-wider">Dominasi Serangan</span>
-            <span class="text-slate-200"><span class="text-emerald-400">${aDom}%</span> ${awayName}</span>
+          <div class="flex items-center justify-between text-[11px] font-semibold tabular-nums">
+            <span class="text-white">${homeName} <span class="text-slate-300">${hDom}%</span></span>
+            <span class="text-[9.5px] text-slate-500 uppercase tracking-wider">Dominasi</span>
+            <span class="text-slate-300"><span class="text-slate-400">${aDom}%</span> ${awayName}</span>
           </div>
-          <div class="w-full h-1.5 bg-[#0e121b] rounded-full overflow-hidden flex gap-[2px] p-[1px] border border-white/[0.06]">
-            <div class="bg-slate-200 h-full rounded-l-full transition-all duration-500" style="width: ${hDom}%"></div>
-            <div class="bg-emerald-400 h-full rounded-r-full transition-all duration-500" style="width: ${aDom}%"></div>
+          <div class="w-full h-1.5 bg-white/[0.06] rounded-full overflow-hidden flex gap-[2px]">
+            <div class="bg-slate-100 h-full rounded-l-full transition-all duration-500" style="width: ${hDom}%"></div>
+            <div class="bg-slate-500 h-full rounded-r-full transition-all duration-500" style="width: ${aDom}%"></div>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-2 pt-1 text-[10.5px] tabular-nums">
-          <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2 flex items-center justify-between">
-            <span class="text-slate-400">Akurasi Tembakan</span>
-            <span class="font-bold text-slate-100">${hAcc}% <span class="text-[9px] text-slate-500">(${hSot}/${hShots})</span></span>
+        <div class="grid grid-cols-2 gap-2 pt-0.5 text-[10.5px] tabular-nums">
+          <div class="bg-[#0c0f15] border border-white/[0.06] rounded-xl px-2.5 py-2 flex items-center justify-between">
+            <span class="text-slate-500">Akurasi</span>
+            <span class="font-bold text-white">${hAcc}% <span class="text-[9.5px] font-normal text-slate-500">(${hSot}/${hShots})</span></span>
           </div>
-          <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2 flex items-center justify-between">
-            <span class="text-slate-400">Akurasi Tembakan</span>
-            <span class="font-bold text-emerald-400">${aAcc}% <span class="text-[9px] text-slate-500">(${aSot}/${aShots})</span></span>
+          <div class="bg-[#0c0f15] border border-white/[0.06] rounded-xl px-2.5 py-2 flex items-center justify-between">
+            <span class="text-slate-500">Akurasi</span>
+            <span class="font-bold text-slate-300">${aAcc}% <span class="text-[9.5px] font-normal text-slate-500">(${aSot}/${aShots})</span></span>
           </div>
         </div>
       </div>
@@ -443,24 +444,22 @@ const BGSAnalyzer = (() => {
 
       return `
         <div class="flex flex-col items-center gap-1.5 flex-1">
-          <div class="h-14 w-full flex items-end justify-center gap-1 bg-[#0e121b] rounded-lg p-1.5 border border-white/[0.05]">
-            <div class="w-2.5 rounded-t transition-all duration-500 ${b.h > 0 ? 'bg-slate-200' : 'bg-white/[0.06]'}" style="height: ${hHeight}%" title="${homeName}: ${b.h} gol"></div>
-            <div class="w-2.5 rounded-t transition-all duration-500 ${b.a > 0 ? 'bg-emerald-400' : 'bg-white/[0.06]'}" style="height: ${aHeight}%" title="${awayName}: ${b.a} gol"></div>
+          <div class="h-14 w-full flex items-end justify-center gap-1 bg-[#0c0f15] rounded-lg p-1.5 border border-white/[0.05]">
+            <div class="w-2.5 rounded-t transition-all duration-500 ${b.h > 0 ? 'bg-slate-100' : 'bg-white/[0.06]'}" style="height: ${hHeight}%" title="${homeName}: ${b.h} gol"></div>
+            <div class="w-2.5 rounded-t transition-all duration-500 ${b.a > 0 ? 'bg-slate-500' : 'bg-white/[0.06]'}" style="height: ${aHeight}%" title="${awayName}: ${b.a} gol"></div>
           </div>
-          <span class="text-[9px] font-semibold text-slate-400 tabular-nums">${b.label}</span>
+          <span class="text-[9px] font-medium text-slate-500 tabular-nums">${b.label}</span>
         </div>
       `;
     }).join('');
 
     return `
-      <div class="mt-4 pt-3.5 border-t border-white/[0.07] space-y-2.5">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
-            <i class="fa-solid fa-stopwatch text-slate-400 text-[10px]"></i> Distribusi Waktu Gol
-          </span>
-          <div class="flex items-center gap-2.5 text-[9.5px] font-semibold">
-            <span class="flex items-center gap-1 text-slate-300"><span class="w-1.5 h-1.5 rounded-full bg-slate-200"></span>${homeName}</span>
-            <span class="flex items-center gap-1 text-slate-300"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${awayName}</span>
+      <div class="mt-4 pt-3.5 border-t border-white/[0.06] space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Distribusi Waktu Gol</span>
+          <div class="flex items-center gap-2.5 text-[9.5px] font-medium">
+            <span class="flex items-center gap-1 text-slate-300"><span class="w-1.5 h-1.5 rounded-full bg-slate-100"></span>${homeName}</span>
+            <span class="flex items-center gap-1 text-slate-400"><span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>${awayName}</span>
           </div>
         </div>
         <div class="grid grid-cols-6 gap-1.5">
