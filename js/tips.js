@@ -1,5 +1,5 @@
 // ============================================================
-// BGS SCOREHUB - SMART POISSON TIPS & MARKETS MODULE v7
+// BGS SCOREHUB - REALISTIC MULTI-FACTOR TIPS MODULE v8
 // ============================================================
 
 (function () {
@@ -47,6 +47,10 @@
     }
     const n = parseFloat(String(val).trim());
     return isNaN(n) ? NaN : n;
+  }
+
+  function normalizeText(str) {
+    return (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   }
 
   function calcAsianHandicapFair(matrix, line, side = 'home') {
@@ -164,49 +168,53 @@
   }
 
   // ---------- ALASAN OTOMATIS ----------
-  function buildPickReason(pick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, usedFactors) {
+  function buildPickReason(pick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, standingInfo, oddsInfo, usedFactors) {
     const totalXg = lambdaH + lambdaA;
     const gap = Math.abs(lambdaH - lambdaA);
-    const fH = hStats ? `(${hStats.scored.toFixed(1)} gol, ${hStats.conceded.toFixed(1)} kebobolan)` : '';
-    const fA = aStats ? `(${aStats.scored.toFixed(1)} gol, ${aStats.conceded.toFixed(1)} kebobolan)` : '';
+    const rankNote = standingInfo
+      ? ` (peringkat #${standingInfo.hRank} vs #${standingInfo.aRank})`
+      : '';
+    const oddsNote = oddsInfo && oddsInfo.o1 && oddsInfo.o2
+      ? `, selaras odds pasar ${oddsInfo.o1.toFixed(2)} vs ${oddsInfo.o2.toFixed(2)}`
+      : '';
     const tag = usedFactors ? ` · ${usedFactors}` : '';
 
     switch (pick.rule) {
       case '1X2_H':
-        return `${homeName} unggul jelas secara xG (${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}), selisih ${gap.toFixed(2)} gol dengan faktor kandang ${fH}${tag}.`.trim();
+        return `${homeName} lebih diunggulkan${rankNote} dengan proyeksi xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}${oddsNote}${tag}.`;
       case '1X2_A':
-        return `${awayName} lebih dominan meski tandang (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}) ${fA}${tag}.`.trim();
+        return `${awayName} lebih dominan meski tandang${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}${tag}.`;
       case 'AH_H':
-        if (pick.line === 0) return `Peluang ${homeName} sedikit di atas ${awayName} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); line (0) aman jika berakhir seri${tag}.`;
-        if (pick.line < 0) return `${homeName} dominan (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}), berpeluang menang lebih dari 1 gol${tag}.`;
-        return `Laga cenderung ketat (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); ${homeName} berpeluang besar tidak kalah${tag}.`;
+        if (pick.line === 0) return `${homeName} unggul tipis${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${oddsNote}; line (0) aman jika imbang${tag}.`;
+        if (pick.line < 0) return `${homeName} unggul signifikan${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}, selisih ${gap.toFixed(2)})${oddsNote}${tag}.`;
+        return `Laga cenderung ketat${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); ${homeName} punya kans besar tidak kalah${tag}.`;
       case 'AH_A':
-        if (pick.line === 0) return `${awayName} unggul tipis (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}); line (0) mengembalikan modal jika imbang${tag}.`;
-        if (pick.line < 0) return `${awayName} diproyeksikan menguasai laga (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}), cocok untuk handicap minus${tag}.`;
-        return `${awayName} cukup solid untuk mengimbangi tuan rumah (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
+        if (pick.line === 0) return `${awayName} unggul tipis${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}; line (0) aman jika imbang${tag}.`;
+        if (pick.line < 0) return `${awayName} dominan${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}, cocok untuk handicap minus${tag}.`;
+        return `${awayName} cukup solid untuk mengimbangi tuan rumah${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
       case 'OU_OVER':
-        return `Proyeksi total gol tinggi (${totalXg.toFixed(2)} xG)${hStats && aStats ? `, rata-rata gabungan ${(hStats.scored + aStats.scored).toFixed(1)} gol/laga` : ''}${tag}.`;
+        return `Proyeksi total gol tinggi (${totalXg.toFixed(2)} xG)${rankNote}${hStats && aStats ? `, tren gabungan ${(hStats.scored + aStats.scored).toFixed(1)} gol/laga` : ''}${tag}.`;
       case 'OU_UNDER':
-        return `Proyeksi total gol rendah (${totalXg.toFixed(2)} xG), kedua tim cenderung rapat dan minim peluang bersih${tag}.`;
+        return `Proyeksi total gol rendah (${totalXg.toFixed(2)} xG)${rankNote}, kedua tim cenderung bermain hati-hati dan rapat${tag}.`;
       case 'BTTS_YES':
-        return `Kedua tim sama-sama berpotensi mencetak gol (xG ${lambdaH.toFixed(2)} & ${lambdaA.toFixed(2)}) dengan lini belakang yang cukup terbuka${tag}.`;
+        return `Kedua tim sama-sama punya peluang cetak gol (xG ${lambdaH.toFixed(2)} & ${lambdaA.toFixed(2)})${rankNote} dengan lini belakang terbuka${tag}.`;
       case 'BTTS_NO':
-        return `Salah satu tim diproyeksikan kesulitan mencetak gol (xG terendah ${Math.min(lambdaH, lambdaA).toFixed(2)})${tag}.`;
+        return `Salah satu tim diproyeksikan sulit menembus pertahanan lawan (xG terendah ${Math.min(lambdaH, lambdaA).toFixed(2)})${rankNote}${tag}.`;
       case 'T1_OVER':
-        return `${homeName} tajam dengan proyeksi ${lambdaH.toFixed(2)} gol ${fH}${tag}.`.trim();
+        return `${homeName} cukup produktif${rankNote} dengan proyeksi ${lambdaH.toFixed(2)} gol${oddsNote}${tag}.`;
       case 'T2_OVER':
-        return `${awayName} produktif dengan proyeksi ${lambdaA.toFixed(2)} gol ${fA}${tag}.`.trim();
+        return `${awayName} cukup tajam${rankNote} dengan proyeksi ${lambdaA.toFixed(2)} gol${oddsNote}${tag}.`;
       case 'DC_1X':
-        return `Laga cukup berimbang, tetapi ${homeName} punya keunggulan kandang (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${tag}.`;
+        return `${homeName} lebih aman di kandang${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${oddsNote}${tag}.`;
       case 'DC_X2':
-        return `Laga cukup berimbang, tetapi ${awayName} sedikit lebih unggul (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
+        return `${awayName} berpeluang mencuri poin${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}${tag}.`;
       default:
-        return `Dipilih dari kombinasi peluang terbaik model Poisson (${toPct(pick.prob)}) dengan xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}${tag}.`;
+        return `Kombinasi peluang terbaik (${toPct(pick.prob)}) dari xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}${rankNote}${tag}.`;
     }
   }
 
   // ---------- GENERATE ALL MARKETS & 1 BEST PICK ----------
-  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, hStats, aStats, usedFactors) {
+  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, hStats, aStats, standingInfo, oddsInfo) {
     const m = buildMatrix(lambdaH, lambdaA);
     const m1H = buildMatrix(lambdaH * 0.44, lambdaA * 0.44);
 
@@ -282,19 +290,19 @@
     const gapXg = lambdaH - lambdaA;
 
     const candidates = [
-      { market: '1X2', pick: `${homeName} Menang (1)`, prob: pHome, rule: '1X2_H', bonus: gapXg >= 0.7 ? 0.08 : 0 },
-      { market: '1X2', pick: `${awayName} Menang (2)`, prob: pAway, rule: '1X2_A', bonus: gapXg <= -0.7 ? 0.08 : 0 },
-      { market: 'Handicap', pick: `Handicap 1 (0) — ${homeName}`, prob: ahH0.prob, rule: 'AH_H', line: 0, bonus: (gapXg >= 0.2 && gapXg < 0.75) ? 0.14 : 0 },
-      { market: 'Handicap', pick: `Handicap 2 (0) — ${awayName}`, prob: ahA0.prob, rule: 'AH_A', line: 0, bonus: (gapXg <= -0.2 && gapXg > -0.75) ? 0.14 : 0 },
-      { market: 'Handicap', pick: `Handicap 1 (-1) — ${homeName}`, prob: ahHMinus1.prob, rule: 'AH_H', line: -1, bonus: gapXg >= 1.15 ? 0.13 : -0.05 },
-      { market: 'Handicap', pick: `Handicap 2 (-1) — ${awayName}`, prob: ahAMinus1.prob, rule: 'AH_A', line: -1, bonus: gapXg <= -1.15 ? 0.13 : -0.05 },
-      { market: 'Double Chance', pick: `1X (${homeName} / Seri)`, prob: pHome + pDraw, rule: 'DC_1X', bonus: (gapXg >= -0.05 && gapXg < 0.45) ? 0.03 : -0.08 },
-      { market: 'Double Chance', pick: `X2 (Seri / ${awayName})`, prob: pDraw + pAway, rule: 'DC_X2', bonus: (gapXg <= 0.05 && gapXg > -0.45) ? 0.03 : -0.08 },
+      { market: '1X2', pick: `${homeName} Menang (1)`, prob: pHome, rule: '1X2_H', bonus: gapXg >= 0.65 ? 0.10 : 0 },
+      { market: '1X2', pick: `${awayName} Menang (2)`, prob: pAway, rule: '1X2_A', bonus: gapXg <= -0.65 ? 0.10 : 0 },
+      { market: 'Handicap', pick: `Handicap 1 (0) — ${homeName}`, prob: ahH0.prob, rule: 'AH_H', line: 0, bonus: (gapXg >= 0.18 && gapXg < 0.70) ? 0.14 : 0 },
+      { market: 'Handicap', pick: `Handicap 2 (0) — ${awayName}`, prob: ahA0.prob, rule: 'AH_A', line: 0, bonus: (gapXg <= -0.18 && gapXg > -0.70) ? 0.14 : 0 },
+      { market: 'Handicap', pick: `Handicap 1 (-1) — ${homeName}`, prob: ahHMinus1.prob, rule: 'AH_H', line: -1, bonus: gapXg >= 1.10 ? 0.13 : -0.05 },
+      { market: 'Handicap', pick: `Handicap 2 (-1) — ${awayName}`, prob: ahAMinus1.prob, rule: 'AH_A', line: -1, bonus: gapXg <= -1.10 ? 0.13 : -0.05 },
+      { market: 'Double Chance', pick: `1X (${homeName} / Seri)`, prob: pHome + pDraw, rule: 'DC_1X', bonus: (gapXg >= -0.05 && gapXg < 0.45) ? 0.04 : -0.08 },
+      { market: 'Double Chance', pick: `X2 (Seri / ${awayName})`, prob: pDraw + pAway, rule: 'DC_X2', bonus: (gapXg <= 0.05 && gapXg > -0.45) ? 0.04 : -0.08 },
       { market: 'Total Gol', pick: 'Over 2.5 Gol', prob: totalLines[2].overProb, rule: 'OU_OVER', line: 2.5, bonus: totalXg >= 2.8 ? 0.15 : 0 },
       { market: 'Total Gol', pick: 'Under 2.5 Gol', prob: totalLines[2].underProb, rule: 'OU_UNDER', line: 2.5, bonus: totalXg <= 2.2 ? 0.15 : 0 },
       { market: 'Total Gol', pick: 'Over 3.0 Gol', prob: totalLines[3].overProb, rule: 'OU_OVER', line: 3.0, bonus: totalXg >= 3.35 ? 0.16 : -0.04 },
       { market: 'Total Gol', pick: 'Under 2.0 Gol', prob: totalLines[1].underProb, rule: 'OU_UNDER', line: 2.0, bonus: totalXg <= 1.85 ? 0.14 : -0.04 },
-      { market: 'BTTS', pick: 'BTTS - Yes (Kedua Tim Gol)', prob: pBTTS, rule: 'BTTS_YES', bonus: (lambdaH >= 1.25 && lambdaA >= 1.2) ? 0.15 : -0.03 },
+      { market: 'BTTS', pick: 'BTTS - Yes (Kedua Tim Gol)', prob: pBTTS, rule: 'BTTS_YES', bonus: (lambdaH >= 1.25 && lambdaA >= 1.2) ? 0.14 : -0.03 },
       { market: 'BTTS', pick: 'BTTS - No', prob: 1 - pBTTS, rule: 'BTTS_NO', bonus: (lambdaH < 0.9 || lambdaA < 0.85) ? 0.11 : -0.03 },
       { market: 'Total 1', pick: `${homeName} Over 1.5 Gol`, prob: total1Lines[1].overProb, rule: 'T1_OVER', line: 1.5, bonus: lambdaH >= 1.85 ? 0.12 : -0.02 },
       { market: 'Total 2', pick: `${awayName} Over 1.5 Gol`, prob: total2Lines[1].overProb, rule: 'T2_OVER', line: 1.5, bonus: lambdaA >= 1.75 ? 0.12 : -0.02 },
@@ -319,7 +327,7 @@
       line: 2.5
     };
 
-    const bestPickReason = buildPickReason(bestPick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, usedFactors);
+    const bestPickReason = buildPickReason(bestPick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, standingInfo, oddsInfo, sampleInfo);
 
     let bestPickStatus = null;
     if (finalResult && finalResult.isFinished) {
@@ -331,7 +339,7 @@
       .slice(0, 2);
 
     return {
-      lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult,
+      lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, standingInfo, oddsInfo,
       bestPick, bestPickReason, bestPickStatus, otherPicks,
       oneXtwo: { pHome, pDraw, pAway },
       dc: { p1X: pHome + pDraw, pX2: pDraw + pAway, p12: pHome + pAway },
@@ -351,12 +359,12 @@
     };
   }
 
-  // ---------- FETCH WEIGHTED FORM, H2H & ODDS ----------
+  // ---------- 1. EXTRACT FORM 5 LAGA TERAKHIR (WITH OUTLIER DAMPENING) ----------
   function extractWeightedFromLastFive(lastFiveEntry, teamId) {
     if (!lastFiveEntry || !Array.isArray(lastFiveEntry.events)) return null;
     let scoredSum = 0, concededSum = 0, weightSum = 0, count = 0;
 
-    const events = lastFiveEntry.events.slice(0, 6);
+    const events = lastFiveEntry.events.slice(0, 5);
     events.forEach((evt, idx) => {
       let myScore = NaN, oppScore = NaN;
       const comps = evt.competitions?.[0]?.competitors || evt.competitors || [];
@@ -377,9 +385,12 @@
       }
 
       if (!isNaN(myScore) && !isNaN(oppScore)) {
-        const w = Math.max(1.0, 1.8 - idx * 0.2);
-        scoredSum += myScore * w;
-        concededSum += oppScore * w;
+        // Redam skor ekstrem (> 3 gol) agar 1 laga melawan raksasa (mis. PSV 4-1) tidak mendistorsi model
+        const dampMy = myScore > 3 ? 3 + (myScore - 3) * 0.35 : myScore;
+        const dampOpp = oppScore > 3 ? 3 + (oppScore - 3) * 0.35 : oppScore;
+        const w = Math.max(1.0, 1.6 - idx * 0.15);
+        scoredSum += dampMy * w;
+        concededSum += dampOpp * w;
         weightSum += w;
         count++;
       }
@@ -389,6 +400,7 @@
     return { scored: scoredSum / weightSum, conceded: concededSum / weightSum, sample: count };
   }
 
+  // ---------- 2. EXTRACT H2H ----------
   function extractH2HGoals(summary, homeId, awayId) {
     const games = summary?.headToHeadGames?.[0]?.events;
     if (!Array.isArray(games) || games.length === 0) return null;
@@ -412,32 +424,135 @@
     return { hAvg: hTotal / count, aAvg: aTotal / count, count };
   }
 
-  function extractFromPickcenter(summary) {
+  // ---------- 3. EXTRACT ODDS ASLI (API PICKCENTER -> DOM TAB ODDS) ----------
+  function mlToDecimal(ml) {
+    const n = parseFloat(ml);
+    if (isNaN(n) || n === 0) return NaN;
+    return n < 0 ? 1 + (100 / (-n)) : 1 + (n / 100);
+  }
+
+  function extractRealOdds(summary) {
+    let o1 = NaN, oX = NaN, o2 = NaN, ou = NaN;
+
+    // A. Dari ESPN summary.pickcenter
     const pc = summary?.pickcenter?.[0];
-    if (!pc) return null;
-    const ou = parseFloat(pc.overUnder);
-    const homeML = parseFloat(pc.homeTeamOdds?.moneyLine);
-    const awayML = parseFloat(pc.awayTeamOdds?.moneyLine);
-    if (isNaN(ou) || ou <= 0) return null;
-
-    const mlToProb = (ml) => {
-      if (isNaN(ml)) return NaN;
-      return ml < 0 ? (-ml) / (-ml + 100) : 100 / (ml + 100);
-    };
-
-    const pH = mlToProb(homeML);
-    const pA = mlToProb(awayML);
-    if (isNaN(pH) || isNaN(pA)) {
-      return { lambdaH: clamp(ou * 0.54, 0.35, 3.6), lambdaA: clamp(ou * 0.46, 0.25, 3.2), label: `Odds O/U ${ou}` };
+    if (pc) {
+      ou = parseFloat(pc.overUnder);
+      o1 = mlToDecimal(pc.homeTeamOdds?.moneyLine);
+      o2 = mlToDecimal(pc.awayTeamOdds?.moneyLine);
+      oX = mlToDecimal(pc.drawOdds?.moneyLine);
     }
 
-    const sum = pH + pA;
-    const shareH = clamp(pH / sum, 0.2, 0.8);
+    // B. Fallback: Sedot langsung dari DOM tab Odds (#mcontent-odds) yang sudah dirender aplikasi
+    if (isNaN(o1) || isNaN(o2)) {
+      const oddsEl = document.getElementById('mcontent-odds');
+      if (oddsEl) {
+        const text = oddsEl.textContent || '';
+        const nums = (text.match(/\b\d+\.\d{2}\b/g) || [])
+          .map(v => parseFloat(v))
+          .filter(v => v >= 1.05 && v <= 25.0);
+        if (nums.length >= 3) {
+          o1 = nums[0];
+          oX = nums[1];
+          o2 = nums[2];
+        }
+      }
+    }
+
+    if (isNaN(o1) || isNaN(o2)) return null;
+
+    // Hitung probabilitas no-vig (tanpa margin bandar)
+    const inv1 = 1 / o1;
+    const invX = (!isNaN(oX) && oX > 1.01) ? 1 / oX : 0.25;
+    const inv2 = 1 / o2;
+    const sum = inv1 + invX + inv2;
+    const p1 = inv1 / sum;
+    const pX = invX / sum;
+    const p2 = inv2 / sum;
+
+    // Total gol referensi dari pickcenter atau default liga (2.60)
+    const baseTotal = (!isNaN(ou) && ou > 1.2 && ou < 5.0) ? ou : 2.60;
+    const shareH = clamp((p1 + 0.5 * pX), 0.18, 0.82);
+
     return {
-      lambdaH: clamp(ou * shareH, 0.3, 3.8),
-      lambdaA: clamp(ou * (1 - shareH), 0.25, 3.5),
-      label: `Odds O/U ${ou}`
+      o1, oX, o2, p1, pX, p2,
+      ou: !isNaN(ou) ? ou : null,
+      lambdaH: clamp(baseTotal * shareH, 0.35, 3.6),
+      lambdaA: clamp(baseTotal * (1 - shareH), 0.25, 3.4),
+      label: `Odds ${o1.toFixed(2)}/${o2.toFixed(2)}`
     };
+  }
+
+  // ---------- 4. FETCH KLASEMEN (PERINGKAT, POIN, GF/GA SEMUSIM) ----------
+  async function fetchStandingsData(leagueId, homeId, awayId, homeName, awayName) {
+    if (!leagueId) return null;
+    try {
+      const res = await fetch(`https://site.api.espn.com/apis/v2/sports/soccer/${leagueId}/standings`);
+      if (!res.ok) return null;
+      const data = await res.json();
+
+      const entries = [];
+      const walk = (node) => {
+        if (!node) return;
+        if (Array.isArray(node.standings?.entries)) entries.push(...node.standings.entries);
+        if (Array.isArray(node.children)) node.children.forEach(walk);
+      };
+      walk(data);
+      if (entries.length === 0) return null;
+
+      const parseEntry = (e) => {
+        const getStat = (names) => {
+          const s = (e.stats || []).find(st => names.includes(st.name));
+          return s ? parseFloat(s.value) : NaN;
+        };
+        const mp = getStat(['gamesPlayed']);
+        const pts = getStat(['points']);
+        const gf = getStat(['pointsFor', 'goalsFor']);
+        const ga = getStat(['pointsAgainst', 'goalsAgainst']);
+        const rank = getStat(['rank']);
+        return {
+          id: String(e.team?.id || ''),
+          name: e.team?.shortDisplayName || e.team?.displayName || '',
+          rank: !isNaN(rank) ? rank : NaN,
+          mp: !isNaN(mp) && mp > 0 ? mp : 1,
+          pts: !isNaN(pts) ? pts : 0,
+          gfAvg: !isNaN(gf) && mp > 0 ? gf / mp : NaN,
+          gaAvg: !isNaN(ga) && mp > 0 ? ga / mp : NaN,
+          ppg: !isNaN(pts) && mp > 0 ? pts / mp : 1.0
+        };
+      };
+
+      const parsed = entries.map((e, i) => {
+        const obj = parseEntry(e);
+        if (isNaN(obj.rank)) obj.rank = i + 1;
+        return obj;
+      });
+
+      const hKey = normalizeText(homeName);
+      const aKey = normalizeText(awayName);
+
+      const findTeam = (id, key) =>
+        parsed.find(t => id && t.id === String(id)) ||
+        parsed.find(t => key && (normalizeText(t.name).includes(key) || key.includes(normalizeText(t.name))));
+
+      const h = findTeam(homeId, hKey);
+      const a = findTeam(awayId, aKey);
+      if (!h || !a || isNaN(h.gfAvg) || isNaN(a.gfAvg)) return null;
+
+      return {
+        hRank: h.rank,
+        aRank: a.rank,
+        hPts: h.pts,
+        aPts: a.pts,
+        hPpg: h.ppg,
+        aPpg: a.ppg,
+        lambdaH: clamp(((h.gfAvg + a.gaAvg) / 2) * 1.08, 0.35, 3.6),
+        lambdaA: clamp(((a.gfAvg + h.gaAvg) / 2) * 0.94, 0.25, 3.4),
+        label: `Peringkat #${h.rank}v#${a.rank}`
+      };
+    } catch (_) {
+      return null;
+    }
   }
 
   function extractScoreFromHeaderDOM() {
@@ -511,7 +626,7 @@
             return (st?.completed === true || st?.state === 'post') && e.competitions?.[0]?.competitors?.length === 2;
           })
           .sort((a, b) => new Date(b.date) - new Date(a.date))
-          .slice(0, 6);
+          .slice(0, 5);
 
         if (finished.length === 0) continue;
 
@@ -524,9 +639,11 @@
           const myScore = parseScore(me.score);
           const oppScore = parseScore(opp.score);
           if (!isNaN(myScore) && !isNaN(oppScore)) {
-            const w = Math.max(1.0, 1.8 - idx * 0.2);
-            scoredSum += myScore * w;
-            concededSum += oppScore * w;
+            const dampMy = myScore > 3 ? 3 + (myScore - 3) * 0.35 : myScore;
+            const dampOpp = oppScore > 3 ? 3 + (oppScore - 3) * 0.35 : oppScore;
+            const w = Math.max(1.0, 1.6 - idx * 0.15);
+            scoredSum += dampMy * w;
+            concededSum += dampOpp * w;
             weightSum += w;
             count++;
           }
@@ -572,10 +689,6 @@
     }
 
     return { homeName: 'Tuan Rumah', awayName: 'Tamu' };
-  }
-
-  function normalizeText(str) {
-    return (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   }
 
   function getActiveMatchContext() {
@@ -734,7 +847,7 @@
             <div class="text-[16px] font-bold text-white tracking-tight leading-snug">${bp.pick}</div>
             ${d.finalResult?.isFinished
               ? `<div class="text-[11px] text-slate-400 mt-0.5">Skor akhir <span class="text-slate-100 font-semibold tabular-nums">${d.finalResult.homeScore} – ${d.finalResult.awayScore}</span></div>`
-              : `<div class="text-[11px] text-slate-500 mt-0.5">Fair odds berdasarkan model Poisson</div>`
+              : `<div class="text-[11px] text-slate-500 mt-0.5">Fair odds gabungan multi-faktor</div>`
             }
           </div>
           <div class="text-right shrink-0 tabular-nums">
@@ -755,16 +868,16 @@
       <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Proyeksi xG</div>
-          <span class="text-[10px] font-medium text-slate-500">${d.sampleInfo}</span>
+          <span class="text-[10px] font-medium text-slate-500 truncate">${d.sampleInfo}</span>
         </div>
         <div class="flex items-end justify-between gap-4 tabular-nums">
           <div class="min-w-0">
-            <div class="text-[11px] text-slate-400 truncate">${d.homeName}</div>
+            <div class="text-[11px] text-slate-400 truncate">${d.homeName}${d.standingInfo ? ` <span class="text-slate-500">#${d.standingInfo.hRank}</span>` : ''}</div>
             <div class="text-[20px] font-bold text-white leading-tight mt-0.5">${d.lambdaH.toFixed(2)}</div>
           </div>
           <div class="text-[10px] font-medium text-slate-500 pb-1">Total ${xgTotal.toFixed(2)}</div>
           <div class="min-w-0 text-right">
-            <div class="text-[11px] text-slate-400 truncate">${d.awayName}</div>
+            <div class="text-[11px] text-slate-400 truncate">${d.standingInfo ? `<span class="text-slate-500">#${d.standingInfo.aRank}</span> ` : ''}${d.awayName}</div>
             <div class="text-[20px] font-bold text-slate-300 leading-tight mt-0.5">${d.lambdaA.toFixed(2)}</div>
           </div>
         </div>
@@ -897,7 +1010,7 @@
 
     container.innerHTML = bestPickCard + headerCard + renderFilterPills() + bodyHtml + `
       <p class="text-[10px] text-slate-500 text-center pt-1 pb-2">
-        Estimasi statistik Poisson berbobot (Form, H2H & Odds) · Bukan jaminan hasil.
+        Model multi-faktor (Form 5L, Klasemen, Odds & H2H) · Bukan jaminan hasil.
       </p>
     `;
   }
@@ -916,13 +1029,16 @@
     container.innerHTML = `
       <div class="flex flex-col items-center justify-center py-12 text-slate-500 gap-2">
         <i class="fa-solid fa-circle-notch fa-spin text-lg text-slate-300"></i>
-        <p class="text-[11px] font-medium">Menganalisis form, H2H & odds...</p>
+        <p class="text-[11px] font-medium">Menganalisis peringkat, odds, form & H2H...</p>
       </div>
     `;
 
     try {
       const ctx = getActiveMatchContext();
-      const summary = await fetchMatchSummary(ctx.leagueId, ctx.eventId);
+      const [summary, standingInfo] = await Promise.all([
+        fetchMatchSummary(ctx.leagueId, ctx.eventId),
+        fetchStandingsData(ctx.leagueId, ctx.homeId, ctx.awayId, ctx.homeName, ctx.awayName)
+      ]);
       const finalResult = extractFinalScore(summary, ctx);
 
       let hStats = null, aStats = null;
@@ -943,45 +1059,66 @@
       }
 
       const h2h = extractH2HGoals(summary, ctx.homeId, ctx.awayId);
-      const anchor = extractFromPickcenter(summary);
+      const oddsInfo = extractRealOdds(summary);
 
-      let lambdaH, lambdaA;
-      const factors = [];
+      // Gabungkan sinyal secara proporsional (normalized weighted average)
+      const signals = [];
+      const labels = [];
 
       if (hStats && aStats) {
-        lambdaH = clamp(((hStats.scored + aStats.conceded) / 2) * 1.10, 0.30, 3.8);
-        lambdaA = clamp(((aStats.scored + hStats.conceded) / 2) * 0.94, 0.25, 3.4);
-        factors.push(`Form ${hStats.sample}v${aStats.sample}`);
+        signals.push({
+          w: 0.35,
+          h: clamp(((hStats.scored + aStats.conceded) / 2) * 1.08, 0.30, 3.6),
+          a: clamp(((aStats.scored + hStats.conceded) / 2) * 0.94, 0.25, 3.4)
+        });
+        labels.push(`Form ${hStats.sample}v${aStats.sample}`);
+      }
 
-        if (h2h) {
-          lambdaH = clamp(lambdaH * 0.78 + h2h.hAvg * 0.22, 0.30, 3.8);
-          lambdaA = clamp(lambdaA * 0.78 + h2h.aAvg * 0.22, 0.25, 3.4);
-          factors.push(`H2H ${h2h.count}`);
-        }
+      if (standingInfo) {
+        signals.push({
+          w: 0.20,
+          h: standingInfo.lambdaH,
+          a: standingInfo.lambdaA
+        });
+        labels.push(standingInfo.label);
+      }
 
-        if (anchor) {
-          lambdaH = clamp(lambdaH * 0.55 + anchor.lambdaH * 0.45, 0.30, 3.8);
-          lambdaA = clamp(lambdaA * 0.55 + anchor.lambdaA * 0.45, 0.25, 3.4);
-          factors.push(anchor.label);
-        }
-      } else if (anchor) {
-        lambdaH = anchor.lambdaH;
-        lambdaA = anchor.lambdaA;
-        factors.push(anchor.label);
-      } else {
+      if (oddsInfo) {
+        signals.push({
+          w: 0.35,
+          h: oddsInfo.lambdaH,
+          a: oddsInfo.lambdaA
+        });
+        labels.push(oddsInfo.label);
+      }
+
+      if (h2h) {
+        signals.push({
+          w: 0.10,
+          h: clamp(h2h.hAvg, 0.30, 3.6),
+          a: clamp(h2h.aAvg, 0.25, 3.4)
+        });
+        labels.push(`H2H ${h2h.count}`);
+      }
+
+      if (signals.length === 0) {
         container.innerHTML = `
           <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-6 text-center space-y-1.5">
-            <div class="text-[12.5px] font-semibold text-slate-200">Data form & odds belum tersedia</div>
+            <div class="text-[12.5px] font-semibold text-slate-200">Data analisis belum tersedia</div>
             <p class="text-[11px] text-slate-500">
-              Sumber data untuk <b class="text-slate-300">${ctx.homeName}</b> vs <b class="text-slate-300">${ctx.awayName}</b> belum mengembalikan riwayat skor maupun odds.
+              Sumber data untuk <b class="text-slate-300">${ctx.homeName}</b> vs <b class="text-slate-300">${ctx.awayName}</b> belum mengembalikan form, peringkat, maupun odds.
             </p>
           </div>
         `;
         return;
       }
 
-      const sampleInfo = factors.join(' · ');
-      currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats, sampleInfo);
+      const totalWeight = signals.reduce((s, x) => s + x.w, 0);
+      const lambdaH = clamp(signals.reduce((s, x) => s + x.h * x.w, 0) / totalWeight, 0.30, 3.8);
+      const lambdaA = clamp(signals.reduce((s, x) => s + x.a * x.w, 0) / totalWeight, 0.25, 3.5);
+      const sampleInfo = labels.join(' · ');
+
+      currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats, standingInfo, oddsInfo);
       renderTipsContent();
     } catch (err) {
       container.innerHTML = `
