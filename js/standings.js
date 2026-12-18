@@ -563,7 +563,7 @@ async function renderLeagueBracket(targetLeague, container) {
       return;
     }
 
-    const res = await fetch(`https://site.api.espn.com/apis/v2/sports/soccer/${targetLeague.id}/scoreboard?limit=100`);
+    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${targetLeague.id}/scoreboard?limit=100`);
     const data = await res.json();
     const events = data.events || [];
 
@@ -715,18 +715,24 @@ async function renderLeagueLeaders(targetLeague, container) {
 
     let data = null;
     const endpoints = [
-      `https://site.api.espn.com/apis/site/v2/sports/soccer/${targetLeague.id}/leaders`
+      `https://site.web.api.espn.com/apis/site/v2/sports/soccer/${targetLeague.id}/leaders`,
+      `https://site.api.espn.com/apis/site/v2/sports/soccer/${targetLeague.id}/leaders`,
+      `https://site.api.espn.com/apis/site/v2/sports/soccer/${targetLeague.id}/statistics`
     ];
 
     for (const url of endpoints) {
       try {
         const res = await fetch(url);
-        if (res.ok) {
-          const json = await res.json();
-          if (json && (json.leaders || json.categories || json.sports?.[0]?.leagues?.[0]?.leaders)) {
-            data = json;
-            break;
-          }
+        if (!res.ok) continue;
+        const json = await res.json();
+        const hasData =
+          (Array.isArray(json?.leaders) && json.leaders.length > 0) ||
+          (Array.isArray(json?.categories) && json.categories.length > 0) ||
+          (Array.isArray(json?.sports?.[0]?.leagues?.[0]?.leaders) && json.sports[0].leagues[0].leaders.length > 0) ||
+          (Array.isArray(json?.stats?.categories) && json.stats.categories.length > 0);
+        if (hasData) {
+          data = json;
+          break;
         }
       } catch (e) {}
     }
@@ -735,7 +741,12 @@ async function renderLeagueLeaders(targetLeague, container) {
       throw new Error("API leaders tidak merespon");
     }
 
-    let categories = data.leaders || data.categories || data.sports?.[0]?.leagues?.[0]?.leaders || [];
+    let categories =
+      data.leaders ||
+      data.categories ||
+      data.stats?.categories ||
+      data.sports?.[0]?.leagues?.[0]?.leaders ||
+      [];
 
     if (!Array.isArray(categories) && typeof categories === 'object') {
       categories = Object.values(categories);
@@ -840,13 +851,13 @@ async function renderLeagueMatchesList(targetLeague, container) {
           leagueName: 'BRI Liga 1 Indonesia',
           leagueId: 'idn.1',
           leagueLogo: targetLeague.logo,
-          leagueFlag: '🇮??'
+          leagueFlag: '🇮🇩'
         }));
     } else if (isLiga2) {
       events = await fetchLiga2EventsForDate();
     } else {
       const res = await fetch(
-        `https://site.api.espn.com/apis/v2/sports/soccer/${targetLeague.id}/scoreboard`
+        `https://site.api.espn.com/apis/site/v2/sports/soccer/${targetLeague.id}/scoreboard`
       );
 
       if (!res.ok) {
