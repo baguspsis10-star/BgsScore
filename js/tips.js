@@ -1,5 +1,5 @@
 // ============================================================
-// BGS SCOREHUB - POISSON TIPS & COMPLETE MARKETS MODULE v5
+// BGS SCOREHUB - SMART POISSON TIPS & MARKETS MODULE v6
 // ============================================================
 
 (function () {
@@ -125,18 +125,10 @@
     let status = 'LOSE';
 
     switch (pick.rule) {
-      case '1X2_H':
-        status = hScore > aScore ? 'WIN' : 'LOSE';
-        break;
-      case '1X2_A':
-        status = aScore > hScore ? 'WIN' : 'LOSE';
-        break;
-      case 'DC_1X':
-        status = hScore >= aScore ? 'WIN' : 'LOSE';
-        break;
-      case 'DC_X2':
-        status = aScore >= hScore ? 'WIN' : 'LOSE';
-        break;
+      case '1X2_H': status = hScore > aScore ? 'WIN' : 'LOSE'; break;
+      case '1X2_A': status = aScore > hScore ? 'WIN' : 'LOSE'; break;
+      case 'DC_1X': status = hScore >= aScore ? 'WIN' : 'LOSE'; break;
+      case 'DC_X2': status = aScore >= hScore ? 'WIN' : 'LOSE'; break;
       case 'AH_H': {
         const diff = (hScore - aScore) + pick.line;
         if (diff > 0.25) status = 'WIN';
@@ -161,68 +153,60 @@
         else if (total === pick.line) status = 'PUSH';
         else status = 'LOSE';
         break;
-      case 'BTTS_YES':
-        status = (hScore > 0 && aScore > 0) ? 'WIN' : 'LOSE';
-        break;
-      case 'BTTS_NO':
-        status = (hScore === 0 || aScore === 0) ? 'WIN' : 'LOSE';
-        break;
-      case 'T1_OVER':
-        status = hScore > pick.line ? 'WIN' : 'LOSE';
-        break;
-      case 'T2_OVER':
-        status = aScore > pick.line ? 'WIN' : 'LOSE';
-        break;
-      default:
-        return null;
+      case 'BTTS_YES': status = (hScore > 0 && aScore > 0) ? 'WIN' : 'LOSE'; break;
+      case 'BTTS_NO': status = (hScore === 0 || aScore === 0) ? 'WIN' : 'LOSE'; break;
+      case 'T1_OVER': status = hScore > pick.line ? 'WIN' : 'LOSE'; break;
+      case 'T2_OVER': status = aScore > pick.line ? 'WIN' : 'LOSE'; break;
+      default: return null;
     }
 
     return status;
   }
 
-  // ---------- ALASAN OTOMATIS UNTUK 1 TIPS TERBAIK ----------
-  function buildPickReason(pick, lambdaH, lambdaA, homeName, awayName, hStats, aStats) {
+  // ---------- ALASAN OTOMATIS BERDASARKAN DATA NYATA ----------
+  function buildPickReason(pick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, usedFactors) {
     const totalXg = lambdaH + lambdaA;
     const gap = Math.abs(lambdaH - lambdaA);
     const fH = hStats ? `(${hStats.scored.toFixed(1)} gol, ${hStats.conceded.toFixed(1)} kebobolan)` : '';
     const fA = aStats ? `(${aStats.scored.toFixed(1)} gol, ${aStats.conceded.toFixed(1)} kebobolan)` : '';
+    const tag = usedFactors ? ` [${usedFactors}]` : '';
 
     switch (pick.rule) {
       case '1X2_H':
-        return `${homeName} unggul jauh secara xG (${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}), selisih ${gap.toFixed(2)} gol dengan dukungan faktor kandang. ${fH}`.trim();
+        return `${homeName} unggul jelas secara xG (${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}), selisih ${gap.toFixed(2)} gol dengan faktor kandang ${fH}${tag}.`.trim();
       case '1X2_A':
-        return `${awayName} lebih dominan meski tandang (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}). ${fA}`.trim();
+        return `${awayName} lebih dominan meski tandang (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}) ${fA}${tag}.`.trim();
       case 'AH_H':
-        if (pick.line === 0) return `Peluang ${homeName} sedikit di atas ${awayName} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); line (0) aman kalau skor berakhir seri.`;
-        if (pick.line < 0) return `${homeName} dominan di laga ini dengan xG ${lambdaH.toFixed(2)} berbanding ${lambdaA.toFixed(2)}, berpotensi menang lebih dari 1 gol.`;
-        return `Laga cenderung ketat (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); ${homeName} punya peluang besar terhindar dari kekalahan.`;
+        if (pick.line === 0) return `Peluang ${homeName} sedikit di atas ${awayName} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); line (0) aman jika berakhir seri${tag}.`;
+        if (pick.line < 0) return `${homeName} dominan (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}), berpeluang menang lebih dari 1 gol${tag}.`;
+        return `Laga cenderung ketat (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); ${homeName} berpeluang besar tidak kalah${tag}.`;
       case 'AH_A':
-        if (pick.line === 0) return `${awayName} unggul tipis (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}); line (0) mengembalikan modal jika imbang.`;
-        if (pick.line < 0) return `${awayName} diproyeksikan menguasai pertandingan (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}), cocok untuk handicap minus.`;
-        return `${awayName} cukup solid untuk mengimbangi tuan rumah (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}).`;
+        if (pick.line === 0) return `${awayName} unggul tipis (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}); line (0) mengembalikan modal jika imbang${tag}.`;
+        if (pick.line < 0) return `${awayName} diproyeksikan menguasai laga (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}), cocok untuk handicap minus${tag}.`;
+        return `${awayName} cukup solid untuk mengimbangi tuan rumah (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
       case 'OU_OVER':
-        return `Proyeksi total gol tinggi (${totalXg.toFixed(2)} xG). Lini serang kedua tim cukup produktif${hStats && aStats ? ` — rata-rata gabungan ${(hStats.scored + aStats.scored).toFixed(1)} gol/laga.` : '.'}`;
+        return `Proyeksi total gol tinggi (${totalXg.toFixed(2)} xG)${hStats && aStats ? ` — rata-rata gabungan ${(hStats.scored + aStats.scored).toFixed(1)} gol/laga` : ''}${tag}.`;
       case 'OU_UNDER':
-        return `Proyeksi total gol rendah (${totalXg.toFixed(2)} xG). Kedua tim cenderung bermain rapat dan minim peluang bersih.`;
+        return `Proyeksi total gol rendah (${totalXg.toFixed(2)} xG), kedua tim cenderung rapat dan minim peluang bersih${tag}.`;
       case 'BTTS_YES':
-        return `Kedua tim sama-sama berpotensi cetak gol (xG ${lambdaH.toFixed(2)} & ${lambdaA.toFixed(2)}) dan pertahanan keduanya cukup terbuka.`;
+        return `Kedua tim sama-sama berpotensi mencetak gol (xG ${lambdaH.toFixed(2)} & ${lambdaA.toFixed(2)}) dengan lini belakang yang cukup terbuka${tag}.`;
       case 'BTTS_NO':
-        return `Salah satu tim diproyeksikan sulit menembus pertahanan lawan (xG terendah ${Math.min(lambdaH, lambdaA).toFixed(2)}).`;
+        return `Salah satu tim diproyeksikan kesulitan mencetak gol (xG terendah ${Math.min(lambdaH, lambdaA).toFixed(2)})${tag}.`;
       case 'T1_OVER':
-        return `${homeName} sangat tajam di kandang dengan proyeksi ${lambdaH.toFixed(2)} gol ${fH}`.trim() + '.';
+        return `${homeName} tajam dengan proyeksi ${lambdaH.toFixed(2)} gol ${fH}${tag}.`.trim();
       case 'T2_OVER':
-        return `${awayName} punya potensi serangan tinggi dengan proyeksi ${lambdaA.toFixed(2)} gol ${fA}`.trim() + '.';
+        return `${awayName} produktif dengan proyeksi ${lambdaA.toFixed(2)} gol ${fA}${tag}.`.trim();
       case 'DC_1X':
-        return `Laga relatif berimbang, tapi ${homeName} punya keuntungan kandang (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}).`;
+        return `Laga cukup berimbang, tetapi ${homeName} punya keunggulan kandang (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${tag}.`;
       case 'DC_X2':
-        return `Laga relatif berimbang, tapi ${awayName} sedikit lebih unggul (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}).`;
+        return `Laga cukup berimbang, tetapi ${awayName} sedikit lebih unggul (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
       default:
-        return `Dipilih dari kombinasi peluang terbaik model Poisson (${toPct(pick.prob)}) dengan xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}.`;
+        return `Dipilih dari kombinasi peluang terbaik model Poisson (${toPct(pick.prob)}) dengan xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}${tag}.`;
     }
   }
 
   // ---------- GENERATE ALL MARKETS & 1 BEST PICK ----------
-  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, hStats, aStats) {
+  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, hStats, aStats, usedFactors) {
     const m = buildMatrix(lambdaH, lambdaA);
     const m1H = buildMatrix(lambdaH * 0.44, lambdaA * 0.44);
 
@@ -335,7 +319,7 @@
       line: 2.5
     };
 
-    const bestPickReason = buildPickReason(bestPick, lambdaH, lambdaA, homeName, awayName, hStats, aStats);
+    const bestPickReason = buildPickReason(bestPick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, usedFactors);
 
     let bestPickStatus = null;
     if (finalResult && finalResult.isFinished) {
@@ -367,12 +351,14 @@
     };
   }
 
-  // ---------- FETCH REAL FORM FROM ESPN SUMMARY ----------
-  function extractFromLastFive(lastFiveEntry, teamId) {
+  // ---------- FETCH WEIGHTED FORM, H2H & ODDS ----------
+  function extractWeightedFromLastFive(lastFiveEntry, teamId) {
     if (!lastFiveEntry || !Array.isArray(lastFiveEntry.events)) return null;
-    let scored = 0, conceded = 0, count = 0;
+    let scoredSum = 0, concededSum = 0, weightSum = 0, count = 0;
 
-    for (const evt of lastFiveEntry.events) {
+    // Bobot lebih tinggi untuk pertandingan paling baru
+    const events = lastFiveEntry.events.slice(0, 6);
+    events.forEach((evt, idx) => {
       let myScore = NaN, oppScore = NaN;
       const comps = evt.competitions?.[0]?.competitors || evt.competitors || [];
       if (comps.length === 2) {
@@ -392,14 +378,39 @@
       }
 
       if (!isNaN(myScore) && !isNaN(oppScore)) {
-        scored += myScore;
-        conceded += oppScore;
+        const w = Math.max(1.0, 1.8 - idx * 0.2);
+        scoredSum += myScore * w;
+        concededSum += oppScore * w;
+        weightSum += w;
+        count++;
+      }
+    });
+
+    if (weightSum === 0) return null;
+    return { scored: scoredSum / weightSum, conceded: concededSum / weightSum, sample: count };
+  }
+
+  function extractH2HGoals(summary, homeId, awayId) {
+    const games = summary?.headToHeadGames?.[0]?.events;
+    if (!Array.isArray(games) || games.length === 0) return null;
+    let hTotal = 0, aTotal = 0, count = 0;
+
+    for (const g of games.slice(0, 5)) {
+      const comps = g.competitions?.[0]?.competitors || g.competitors || [];
+      if (comps.length !== 2) continue;
+      const h = comps.find(c => String(c.team?.id ?? c.id) === String(homeId));
+      const a = comps.find(c => String(c.team?.id ?? c.id) === String(awayId));
+      const hs = parseScore(h?.score);
+      const as = parseScore(a?.score);
+      if (!isNaN(hs) && !isNaN(as)) {
+        hTotal += hs;
+        aTotal += as;
         count++;
       }
     }
 
     if (count === 0) return null;
-    return { scored: scored / count, conceded: conceded / count, sample: count };
+    return { hAvg: hTotal / count, aAvg: aTotal / count, count };
   }
 
   function extractFromPickcenter(summary) {
@@ -426,8 +437,24 @@
     return {
       lambdaH: clamp(ou * shareH, 0.3, 3.8),
       lambdaA: clamp(ou * (1 - shareH), 0.25, 3.5),
-      label: `Anchor Odds O/U ${ou}`
+      label: `Odds O/U ${ou}`
     };
+  }
+
+  function extractScoreFromHeaderDOM() {
+    const headerEl = document.getElementById('modal-score-header');
+    if (!headerEl) return { isFinished: false, homeScore: NaN, awayScore: NaN };
+    const text = headerEl.textContent || '';
+    const isFinished = /\b(FT|AET|PEN|Selesai|Full Time)\b/i.test(text);
+    const scoreMatch = text.match(/\b(\d+)\s*[-–:]\s*(\d+)\b/);
+    if (isFinished && scoreMatch) {
+      return {
+        isFinished: true,
+        homeScore: parseInt(scoreMatch[1], 10),
+        awayScore: parseInt(scoreMatch[2], 10)
+      };
+    }
+    return { isFinished: false, homeScore: NaN, awayScore: NaN };
   }
 
   function extractFinalScore(summary, ctx) {
@@ -450,7 +477,7 @@
       return { isFinished: true, homeScore: ctx.homeScore, awayScore: ctx.awayScore };
     }
 
-    return { isFinished: false, homeScore: NaN, awayScore: NaN };
+    return extractScoreFromHeaderDOM();
   }
 
   async function fetchMatchSummary(leagueId, eventId) {
@@ -489,8 +516,8 @@
 
         if (finished.length === 0) continue;
 
-        let scored = 0, conceded = 0, count = 0;
-        finished.forEach(evt => {
+        let scoredSum = 0, concededSum = 0, weightSum = 0, count = 0;
+        finished.forEach((evt, idx) => {
           const comps = evt.competitions[0].competitors;
           const me = comps.find(c => String(c.team?.id) === String(teamId));
           const opp = comps.find(c => String(c.team?.id) !== String(teamId));
@@ -498,14 +525,16 @@
           const myScore = parseScore(me.score);
           const oppScore = parseScore(opp.score);
           if (!isNaN(myScore) && !isNaN(oppScore)) {
-            scored += myScore;
-            conceded += oppScore;
+            const w = Math.max(1.0, 1.8 - idx * 0.2);
+            scoredSum += myScore * w;
+            concededSum += oppScore * w;
+            weightSum += w;
             count++;
           }
         });
 
-        if (count > 0) {
-          return { scored: scored / count, conceded: conceded / count, sample: count };
+        if (weightSum > 0) {
+          return { scored: scoredSum / weightSum, conceded: concededSum / weightSum, sample: count };
         }
       } catch (_) {}
     }
@@ -513,6 +542,7 @@
     return null;
   }
 
+  // FIX: Hindari teks pencetak gol (e.g. "Gianluca Scamacca 87'") & angka menit
   function extractTeamNamesFromHeader() {
     const headerEl = document.getElementById('modal-score-header');
     if (!headerEl) return { homeName: 'Tuan Rumah', awayName: 'Tamu' };
@@ -520,24 +550,26 @@
     const clone = headerEl.cloneNode(true);
     clone.querySelectorAll('button, svg, i').forEach(el => el.remove());
 
-    const banned = /^(vs|ft|ht|live|poster|apungkan|skor|wib|wita|wit|sen|sel|rab|kam|jum|sab|min|jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des|\d+|\d+[:.\-]\d+)$/i;
+    const banned = /^(vs|ft|ht|aet|pen|live|poster|apungkan|skor|wib|wita|wit|sen|sel|rab|kam|jum|sab|min|jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des|\d+|\d+[:.\-]\d+)$/i;
 
     const candidates = Array.from(clone.querySelectorAll('h2, h3, h4, p, span, div'))
       .filter(el => el.children.length === 0)
       .map(el => el.textContent.trim().replace(/\s+/g, ' '))
       .filter(t => {
-        if (t.length < 3 || t.length > 30) return false;
+        if (t.length < 2 || t.length > 32) return false;
         if (banned.test(t)) return false;
+        if (t.includes("'") || t.includes('’')) return false; // Buang pencetak gol ("7'", "87'")
+        if (/\b\d+\s*'\b|\(\s*p\s*\)|og/i.test(t)) return false;
         if (/^(sen|sel|rab|kam|jum|sab|min),/i.test(t)) return false;
         if (/^\d{1,2}[.:]\d{2}$/.test(t)) return false;
-        if (/des\s*•|jan\s*•|feb\s*•/i.test(t)) return false;
+        if (/des\s*•|jan\s*•|feb\s*•|mar\s*•|apr\s*•|mei\s*•|jun\s*•|jul\s*•|agu\s*•|sep\s*•|okt\s*•|nov\s*•/i.test(t)) return false;
         return true;
       });
 
     if (candidates.length >= 2) {
       return {
         homeName: candidates[0],
-        awayName: candidates[candidates.length - 1]
+        awayName: candidates[1]
       };
     }
 
@@ -554,22 +586,29 @@
     const aKey = normalizeText(awayName);
 
     if (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents)) {
-      const found = cachedEvents.find(evt => {
-        const comps = evt.competitions?.[0]?.competitors || [];
-        const h = comps.find(c => c.homeAway === 'home');
-        const a = comps.find(c => c.homeAway === 'away');
-        if (!h || !a) return false;
+      // 1. Cek kalau ada eventId aktif secara global
+      const activeId = window.currentEventId || window.activeEventId || '';
+      let found = activeId ? cachedEvents.find(e => String(e.id) === String(activeId)) : null;
 
-        const eh1 = normalizeText(h.team?.displayName);
-        const eh2 = normalizeText(h.team?.shortDisplayName);
-        const ea1 = normalizeText(a.team?.displayName);
-        const ea2 = normalizeText(a.team?.shortDisplayName);
+      // 2. Fallback pencocokan nama tim
+      if (!found) {
+        found = cachedEvents.find(evt => {
+          const comps = evt.competitions?.[0]?.competitors || [];
+          const h = comps.find(c => c.homeAway === 'home');
+          const a = comps.find(c => c.homeAway === 'away');
+          if (!h || !a) return false;
 
-        const homeMatch = (eh1 && (eh1.includes(hKey) || hKey.includes(eh1))) || (eh2 && (eh2.includes(hKey) || hKey.includes(eh2)));
-        const awayMatch = (ea1 && (ea1.includes(aKey) || aKey.includes(ea1))) || (ea2 && (ea2.includes(aKey) || aKey.includes(ea2)));
+          const eh1 = normalizeText(h.team?.displayName);
+          const eh2 = normalizeText(h.team?.shortDisplayName);
+          const ea1 = normalizeText(a.team?.displayName);
+          const ea2 = normalizeText(a.team?.shortDisplayName);
 
-        return homeMatch && awayMatch;
-      });
+          const homeMatch = hKey && ((eh1 && (eh1.includes(hKey) || hKey.includes(eh1))) || (eh2 && (eh2.includes(hKey) || hKey.includes(eh2))));
+          const awayMatch = aKey && ((ea1 && (ea1.includes(aKey) || aKey.includes(ea1))) || (ea2 && (ea2.includes(aKey) || aKey.includes(ea2))));
+
+          return homeMatch && awayMatch;
+        });
+      }
 
       if (found) {
         const comp = found.competitions[0];
@@ -592,16 +631,17 @@
       }
     }
 
+    const domScore = extractScoreFromHeaderDOM();
     return {
-      eventId: '',
+      eventId: window.currentEventId || '',
       leagueId: window.currentLeagueId || 'eng.1',
       homeId: '',
       awayId: '',
       homeName,
       awayName,
-      isFinished: false,
-      homeScore: NaN,
-      awayScore: NaN
+      isFinished: domScore.isFinished,
+      homeScore: domScore.homeScore,
+      awayScore: domScore.awayScore
     };
   }
 
@@ -869,7 +909,7 @@
 
     container.innerHTML = bestPickCard + headerCard + renderFilterPills() + bodyHtml + `
       <p class="text-[10px] text-slate-500 text-center pt-1 pb-2">
-        Estimasi statistik Poisson berbasis performa terbaru • Bukan jaminan hasil.
+        Model Poisson berbobot (Form + H2H + Odds) • Bukan jaminan hasil.
       </p>
     `;
   }
@@ -884,46 +924,62 @@
     const container = document.getElementById('mcontent-tips');
     if (!container) return;
 
+    container.classList.remove('hidden');
     container.innerHTML = `
       <div class="flex flex-col items-center justify-center py-10 text-slate-400 gap-2">
         <i class="fa-solid fa-circle-notch fa-spin text-xl text-emerald-400"></i>
-        <p class="text-xs font-semibold">Menganalisis pasaran terbaik...</p>
+        <p class="text-xs font-semibold">Menganalisis form, H2H & odds...</p>
       </div>
     `;
 
-    const ctx = getActiveMatchContext();
-    const summary = await fetchMatchSummary(ctx.leagueId, ctx.eventId);
-    const finalResult = extractFinalScore(summary, ctx);
+    try {
+      const ctx = getActiveMatchContext();
+      const summary = await fetchMatchSummary(ctx.leagueId, ctx.eventId);
+      const finalResult = extractFinalScore(summary, ctx);
 
-    let hStats = null, aStats = null;
-    if (Array.isArray(summary?.lastFiveGames) && summary.lastFiveGames.length >= 2) {
-      const hEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.homeId)) || summary.lastFiveGames[0];
-      const aEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.awayId)) || summary.lastFiveGames[1];
-      hStats = extractFromLastFive(hEntry, hEntry?.team?.id || ctx.homeId);
-      aStats = extractFromLastFive(aEntry, aEntry?.team?.id || ctx.awayId);
-    }
+      let hStats = null, aStats = null;
+      if (Array.isArray(summary?.lastFiveGames) && summary.lastFiveGames.length >= 2) {
+        const hEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.homeId)) || summary.lastFiveGames[0];
+        const aEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.awayId)) || summary.lastFiveGames[1];
+        hStats = extractWeightedFromLastFive(hEntry, hEntry?.team?.id || ctx.homeId);
+        aStats = extractWeightedFromLastFive(aEntry, aEntry?.team?.id || ctx.awayId);
+      }
 
-    if (!hStats || !aStats) {
-      const [sh, sa] = await Promise.all([
-        hStats ? Promise.resolve(hStats) : fetchTeamGoalStats(ctx.leagueId, ctx.homeId),
-        aStats ? Promise.resolve(aStats) : fetchTeamGoalStats(ctx.leagueId, ctx.awayId)
-      ]);
-      hStats = sh;
-      aStats = sa;
-    }
+      if (!hStats || !aStats) {
+        const [sh, sa] = await Promise.all([
+          hStats ? Promise.resolve(hStats) : fetchTeamGoalStats(ctx.leagueId, ctx.homeId),
+          aStats ? Promise.resolve(aStats) : fetchTeamGoalStats(ctx.leagueId, ctx.awayId)
+        ]);
+        hStats = sh;
+        aStats = sa;
+      }
 
-    let lambdaH, lambdaA, sampleInfo;
-
-    if (hStats && aStats) {
-      lambdaH = clamp(((hStats.scored + aStats.conceded) / 2) * 1.10, 0.30, 3.8);
-      lambdaA = clamp(((aStats.scored + hStats.conceded) / 2) * 0.94, 0.25, 3.4);
-      sampleInfo = `Data ${hStats.sample} vs ${aStats.sample} laga`;
-    } else {
+      const h2h = extractH2HGoals(summary, ctx.homeId, ctx.awayId);
       const anchor = extractFromPickcenter(summary);
-      if (anchor) {
+
+      let lambdaH, lambdaA;
+      const factors = [];
+
+      if (hStats && aStats) {
+        lambdaH = clamp(((hStats.scored + aStats.conceded) / 2) * 1.10, 0.30, 3.8);
+        lambdaA = clamp(((aStats.scored + hStats.conceded) / 2) * 0.94, 0.25, 3.4);
+        factors.push(`Form ${hStats.sample}v${aStats.sample}`);
+
+        if (h2h) {
+          lambdaH = clamp(lambdaH * 0.78 + h2h.hAvg * 0.22, 0.30, 3.8);
+          lambdaA = clamp(lambdaA * 0.78 + h2h.aAvg * 0.22, 0.25, 3.4);
+          factors.push(`H2H ${h2h.count}`);
+        }
+
+        if (anchor) {
+          lambdaH = clamp(lambdaH * 0.55 + anchor.lambdaH * 0.45, 0.30, 3.8);
+          lambdaA = clamp(lambdaA * 0.55 + anchor.lambdaA * 0.45, 0.25, 3.4);
+          factors.push(anchor.label);
+        }
+      } else if (anchor) {
         lambdaH = anchor.lambdaH;
         lambdaA = anchor.lambdaA;
-        sampleInfo = anchor.label;
+        factors.push(anchor.label);
       } else {
         container.innerHTML = `
           <div class="bg-[#131822] border border-white/[0.08] rounded-2xl p-5 text-center space-y-2">
@@ -936,10 +992,18 @@
         `;
         return;
       }
-    }
 
-    currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats);
-    renderTipsContent();
+      const sampleInfo = factors.join(' • ');
+      currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats, sampleInfo);
+      renderTipsContent();
+    } catch (err) {
+      container.innerHTML = `
+        <div class="bg-[#131822] border border-rose-500/30 rounded-2xl p-4 text-center space-y-1.5">
+          <div class="text-xs font-bold text-rose-400">Gagal memuat Tips</div>
+          <div class="text-[10.5px] text-slate-300 break-words">${err?.message || err}</div>
+        </div>
+      `;
+    }
   };
 
   const originalSwitch = window.switchModalTab;
