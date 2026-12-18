@@ -1,5 +1,5 @@
 // ============================================================
-// BGS SCOREHUB - SMART POISSON TIPS & MARKETS MODULE v6
+// BGS SCOREHUB - SMART POISSON TIPS & MARKETS MODULE v7
 // ============================================================
 
 (function () {
@@ -33,9 +33,9 @@
   }
 
   function getRiskMeta(prob) {
-    if (prob >= 0.65) return { label: 'Aman', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
-    if (prob >= 0.48) return { label: 'Sedang', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30' };
-    return { label: 'Berisiko', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30' };
+    if (prob >= 0.65) return { label: 'Aman', cls: 'bg-white/[0.06] text-slate-200 border-white/[0.10]' };
+    if (prob >= 0.48) return { label: 'Sedang', cls: 'bg-white/[0.04] text-slate-300 border-white/[0.08]' };
+    return { label: 'Berisiko', cls: 'bg-white/[0.03] text-slate-400 border-white/[0.07]' };
   }
 
   function parseScore(val) {
@@ -163,13 +163,13 @@
     return status;
   }
 
-  // ---------- ALASAN OTOMATIS BERDASARKAN DATA NYATA ----------
+  // ---------- ALASAN OTOMATIS ----------
   function buildPickReason(pick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, usedFactors) {
     const totalXg = lambdaH + lambdaA;
     const gap = Math.abs(lambdaH - lambdaA);
     const fH = hStats ? `(${hStats.scored.toFixed(1)} gol, ${hStats.conceded.toFixed(1)} kebobolan)` : '';
     const fA = aStats ? `(${aStats.scored.toFixed(1)} gol, ${aStats.conceded.toFixed(1)} kebobolan)` : '';
-    const tag = usedFactors ? ` [${usedFactors}]` : '';
+    const tag = usedFactors ? ` · ${usedFactors}` : '';
 
     switch (pick.rule) {
       case '1X2_H':
@@ -185,7 +185,7 @@
         if (pick.line < 0) return `${awayName} diproyeksikan menguasai laga (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)}), cocok untuk handicap minus${tag}.`;
         return `${awayName} cukup solid untuk mengimbangi tuan rumah (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
       case 'OU_OVER':
-        return `Proyeksi total gol tinggi (${totalXg.toFixed(2)} xG)${hStats && aStats ? ` — rata-rata gabungan ${(hStats.scored + aStats.scored).toFixed(1)} gol/laga` : ''}${tag}.`;
+        return `Proyeksi total gol tinggi (${totalXg.toFixed(2)} xG)${hStats && aStats ? `, rata-rata gabungan ${(hStats.scored + aStats.scored).toFixed(1)} gol/laga` : ''}${tag}.`;
       case 'OU_UNDER':
         return `Proyeksi total gol rendah (${totalXg.toFixed(2)} xG), kedua tim cenderung rapat dan minim peluang bersih${tag}.`;
       case 'BTTS_YES':
@@ -356,7 +356,6 @@
     if (!lastFiveEntry || !Array.isArray(lastFiveEntry.events)) return null;
     let scoredSum = 0, concededSum = 0, weightSum = 0, count = 0;
 
-    // Bobot lebih tinggi untuk pertandingan paling baru
     const events = lastFiveEntry.events.slice(0, 6);
     events.forEach((evt, idx) => {
       let myScore = NaN, oppScore = NaN;
@@ -542,7 +541,6 @@
     return null;
   }
 
-  // FIX: Hindari teks pencetak gol (e.g. "Gianluca Scamacca 87'") & angka menit
   function extractTeamNamesFromHeader() {
     const headerEl = document.getElementById('modal-score-header');
     if (!headerEl) return { homeName: 'Tuan Rumah', awayName: 'Tamu' };
@@ -558,7 +556,7 @@
       .filter(t => {
         if (t.length < 2 || t.length > 32) return false;
         if (banned.test(t)) return false;
-        if (t.includes("'") || t.includes('’')) return false; // Buang pencetak gol ("7'", "87'")
+        if (t.includes("'") || t.includes('’')) return false;
         if (/\b\d+\s*'\b|\(\s*p\s*\)|og/i.test(t)) return false;
         if (/^(sen|sel|rab|kam|jum|sab|min),/i.test(t)) return false;
         if (/^\d{1,2}[.:]\d{2}$/.test(t)) return false;
@@ -586,11 +584,9 @@
     const aKey = normalizeText(awayName);
 
     if (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents)) {
-      // 1. Cek kalau ada eventId aktif secara global
       const activeId = window.currentEventId || window.activeEventId || '';
       let found = activeId ? cachedEvents.find(e => String(e.id) === String(activeId)) : null;
 
-      // 2. Fallback pencocokan nama tim
       if (!found) {
         found = cachedEvents.find(evt => {
           const comps = evt.competitions?.[0]?.competitors || [];
@@ -645,17 +641,17 @@
     };
   }
 
-  // ---------- UI BUILDERS ----------
+  // ---------- MODERN MINIMAL UI BUILDERS ----------
   function marketRow(label, prob, odds, extra = '') {
     return `
-      <div class="flex items-center justify-between py-2 px-2.5 rounded-xl bg-[#0e121b] border border-white/[0.05] hover:border-white/[0.12] transition">
-        <div class="min-w-0 pr-2">
-          <div class="text-[11px] font-semibold text-slate-200 truncate">${label}</div>
-          ${extra ? `<div class="text-[9.5px] text-slate-500 mt-0.5">${extra}</div>` : ''}
+      <div class="flex items-center justify-between py-2.5 px-3 border-b border-white/[0.05] last:border-b-0 hover:bg-white/[0.02] transition">
+        <div class="min-w-0 pr-3">
+          <div class="text-[12px] font-medium text-slate-200 truncate">${label}</div>
+          ${extra ? `<div class="text-[10px] text-slate-500 mt-0.5">${extra}</div>` : ''}
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <span class="text-[10.5px] font-bold text-slate-400">${toPct(prob)}</span>
-          <span class="min-w-[44px] text-center px-2 py-1 rounded-lg bg-[#1a2130] border border-white/[0.08] text-[11px] font-extrabold text-emerald-400">${odds}</span>
+        <div class="flex items-center gap-3 shrink-0">
+          <span class="text-[11px] font-medium text-slate-500 tabular-nums">${toPct(prob)}</span>
+          <span class="min-w-[46px] text-center px-2 py-1 rounded-lg bg-white/[0.05] border border-white/[0.07] text-[11.5px] font-bold text-slate-100 tabular-nums">${odds}</span>
         </div>
       </div>
     `;
@@ -664,12 +660,12 @@
   function renderResultBadge(status) {
     if (!status) return '';
     if (status === 'WIN') {
-      return `<span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-[10.5px] font-black tracking-wide flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> BENAR</span>`;
+      return `<span class="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>BENAR</span>`;
     }
     if (status === 'LOSE') {
-      return `<span class="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-400 text-[10.5px] font-black tracking-wide flex items-center gap-1"><i class="fa-solid fa-circle-xmark"></i> SALAH</span>`;
+      return `<span class="px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-400/25 text-rose-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>SALAH</span>`;
     }
-    return `<span class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10.5px] font-black tracking-wide flex items-center gap-1"><i class="fa-solid fa-minus-circle"></i> SERI (PUSH)</span>`;
+    return `<span class="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.12] text-slate-200 text-[10px] font-bold tracking-wide">SERI (PUSH)</span>`;
   }
 
   function renderFilterPills() {
@@ -677,19 +673,40 @@
       { id: 'top', label: 'Top Tips' },
       { id: 'main', label: '1X2 & DC' },
       { id: 'ah', label: 'Handicap' },
-      { id: 'totals', label: 'Total 1/2' },
+      { id: 'totals', label: 'Total Gol' },
       { id: 'btts', label: 'BTTS & Combo' },
       { id: 'half', label: '1H & Skor' }
     ];
     return `
-      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
         ${filters.map(f => `
-          <button onclick="window.setTipsFilter('${f.id}')" class="px-3 py-1.5 rounded-xl text-[10.5px] font-bold whitespace-nowrap transition border ${
+          <button onclick="window.setTipsFilter('${f.id}')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition border ${
             currentTipsFilter === f.id
-              ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
-              : 'bg-[#131822] text-slate-400 border-white/[0.07] hover:text-white'
+              ? 'bg-slate-100 text-[#0b0e14] border-slate-100'
+              : 'bg-[#11151d] text-slate-400 border-white/[0.07] hover:text-slate-100'
           }">${f.label}</button>
         `).join('')}
+      </div>
+    `;
+  }
+
+  function renderSplitGrid(leftLabel, leftOdds, leftProb, rightLabel, rightOdds, rightProb) {
+    return `
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-[#0c0f15] border border-white/[0.05]">
+          <span class="text-[11px] font-medium text-slate-300">${leftLabel}</span>
+          <div class="flex items-center gap-1.5 tabular-nums">
+            ${leftProb !== undefined ? `<span class="text-[9.5px] text-slate-500">${toPct(leftProb)}</span>` : ''}
+            <span class="text-[11.5px] font-bold text-white">${leftOdds}</span>
+          </div>
+        </div>
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-[#0c0f15] border border-white/[0.05]">
+          <span class="text-[11px] font-medium text-slate-300">${rightLabel}</span>
+          <div class="flex items-center gap-1.5 tabular-nums">
+            ${rightProb !== undefined ? `<span class="text-[9.5px] text-slate-500">${toPct(rightProb)}</span>` : ''}
+            <span class="text-[11.5px] font-bold text-white">${rightOdds}</span>
+          </div>
+        </div>
       </div>
     `;
   }
@@ -702,50 +719,58 @@
     const bpRisk = getRiskMeta(bp.prob);
 
     const bestPickCard = `
-      <div class="bg-[#131822] border border-emerald-500/30 rounded-2xl p-3.5 space-y-2.5">
+      <div class="bg-[#11151d] border border-white/[0.08] rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
-            <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[9.5px] font-black uppercase tracking-wider">1 Tips Terbaik</span>
-            <span class="text-[9.5px] font-bold text-slate-400">${bp.market}</span>
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Rekomendasi Utama</span>
+            <span class="w-1 h-1 rounded-full bg-slate-600"></span>
+            <span class="text-[10px] font-medium text-slate-500">${bp.market}</span>
           </div>
-          ${d.bestPickStatus ? renderResultBadge(d.bestPickStatus) : `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${bpRisk.cls}">${bpRisk.label}</span>`}
+          ${d.bestPickStatus ? renderResultBadge(d.bestPickStatus) : `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full border ${bpRisk.cls}">${bpRisk.label}</span>`}
         </div>
+
         <div class="flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-sm font-black text-white leading-tight">${bp.pick}</div>
-            ${d.finalResult?.isFinished ? `<div class="text-[10px] text-slate-400 mt-1">Skor Akhir: <b class="text-white">${d.finalResult.homeScore} - ${d.finalResult.awayScore}</b></div>` : `<div class="text-[10px] text-slate-400 mt-0.5">Estimasi Fair Odds & Probabilitas</div>`}
+            <div class="text-[16px] font-bold text-white tracking-tight leading-snug">${bp.pick}</div>
+            ${d.finalResult?.isFinished
+              ? `<div class="text-[11px] text-slate-400 mt-0.5">Skor akhir <span class="text-slate-100 font-semibold tabular-nums">${d.finalResult.homeScore} – ${d.finalResult.awayScore}</span></div>`
+              : `<div class="text-[11px] text-slate-500 mt-0.5">Fair odds berdasarkan model Poisson</div>`
+            }
           </div>
-          <div class="text-right shrink-0">
-            <div class="text-base font-black text-emerald-400">${toFairOdds(bp.prob)}</div>
-            <div class="text-[10px] font-bold text-slate-400">${toPct(bp.prob)}</div>
+          <div class="text-right shrink-0 tabular-nums">
+            <div class="text-[18px] font-bold text-white leading-none">${toFairOdds(bp.prob)}</div>
+            <div class="text-[10.5px] font-medium text-slate-400 mt-1">${toPct(bp.prob)}</div>
           </div>
         </div>
-        <div class="pt-2 border-t border-white/[0.06] text-[10.5px] leading-relaxed text-slate-300 flex items-start gap-1.5">
-          <i class="fa-solid fa-circle-info text-emerald-400 mt-0.5 shrink-0"></i>
-          <span>${d.bestPickReason}</span>
-        </div>
+
+        <p class="pt-3 border-t border-white/[0.06] text-[11.5px] leading-relaxed text-slate-400">
+          ${d.bestPickReason}
+        </p>
       </div>
     `;
 
+    const xgTotal = Math.max(d.lambdaH + d.lambdaA, 0.01);
+    const hShare = Math.round((d.lambdaH / xgTotal) * 100);
     const headerCard = `
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
+      <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <div class="text-xs font-extrabold text-white flex items-center gap-1.5">
-            <i class="fa-solid fa-chart-line text-emerald-400"></i> Model Poisson xG
-          </div>
-          <span class="text-[9.5px] font-semibold text-slate-400 bg-[#0e121b] px-2 py-0.5 rounded-lg border border-white/[0.06]">${d.sampleInfo}</span>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Proyeksi xG</div>
+          <span class="text-[10px] font-medium text-slate-500">${d.sampleInfo}</span>
         </div>
-        <div class="grid grid-cols-2 gap-2 text-center">
-          <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2">
-            <div class="text-[10px] text-slate-400 truncate">${d.homeName}</div>
-            <div class="text-base font-black text-emerald-400 mt-0.5">${d.lambdaH.toFixed(2)}</div>
-            <div class="text-[9px] text-slate-500">Est. Gol (xG)</div>
+        <div class="flex items-end justify-between gap-4 tabular-nums">
+          <div class="min-w-0">
+            <div class="text-[11px] text-slate-400 truncate">${d.homeName}</div>
+            <div class="text-[20px] font-bold text-white leading-tight mt-0.5">${d.lambdaH.toFixed(2)}</div>
           </div>
-          <div class="bg-[#0e121b] border border-white/[0.06] rounded-xl p-2">
-            <div class="text-[10px] text-slate-400 truncate">${d.awayName}</div>
-            <div class="text-base font-black text-sky-400 mt-0.5">${d.lambdaA.toFixed(2)}</div>
-            <div class="text-[9px] text-slate-500">Est. Gol (xG)</div>
+          <div class="text-[10px] font-medium text-slate-500 pb-1">Total ${xgTotal.toFixed(2)}</div>
+          <div class="min-w-0 text-right">
+            <div class="text-[11px] text-slate-400 truncate">${d.awayName}</div>
+            <div class="text-[20px] font-bold text-slate-300 leading-tight mt-0.5">${d.lambdaA.toFixed(2)}</div>
           </div>
+        </div>
+        <div class="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden flex">
+          <div class="h-full bg-slate-100 rounded-l-full" style="width:${hShare}%"></div>
+          <div class="h-full bg-slate-600 flex-1"></div>
         </div>
       </div>
     `;
@@ -753,29 +778,23 @@
     let bodyHtml = '';
 
     if (currentTipsFilter === 'top') {
-      const othersHtml = d.otherPicks.map(p => {
-        const r = getRiskMeta(p.prob);
-        return `
-          <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 mb-1">
-                <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">${p.market}</span>
-                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${r.cls}">${r.label}</span>
-              </div>
-              <div class="text-xs font-extrabold text-white truncate">${p.pick}</div>
-            </div>
-            <div class="text-right shrink-0">
-              <div class="text-sm font-black text-emerald-400">${toFairOdds(p.prob)}</div>
-              <div class="text-[10px] font-semibold text-slate-400">${toPct(p.prob)}</div>
-            </div>
+      const othersHtml = d.otherPicks.map(p => `
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[10px] font-medium uppercase tracking-wider text-slate-500 mb-0.5">${p.market}</div>
+            <div class="text-[12.5px] font-semibold text-slate-100 truncate">${p.pick}</div>
           </div>
-        `;
-      }).join('');
+          <div class="text-right shrink-0 tabular-nums">
+            <div class="text-[13.5px] font-bold text-white">${toFairOdds(p.prob)}</div>
+            <div class="text-[10px] font-medium text-slate-500">${toPct(p.prob)}</div>
+          </div>
+        </div>
+      `).join('');
 
       bodyHtml = `
         <div class="space-y-2">${othersHtml}</div>
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-slate-300">Ringkasan Utama</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Pasaran Utama</div>
           ${marketRow(`${d.homeName} (1)`, d.oneXtwo.pHome, toFairOdds(d.oneXtwo.pHome))}
           ${marketRow('Seri (X)', d.oneXtwo.pDraw, toFairOdds(d.oneXtwo.pDraw))}
           ${marketRow(`${d.awayName} (2)`, d.oneXtwo.pAway, toFairOdds(d.oneXtwo.pAway))}
@@ -785,20 +804,20 @@
       `;
     } else if (currentTipsFilter === 'main') {
       bodyHtml = `
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">1X2 Full Time</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">1X2 Full Time</div>
           ${marketRow(`1 — ${d.homeName}`, d.oneXtwo.pHome, toFairOdds(d.oneXtwo.pHome))}
           ${marketRow('X — Seri', d.oneXtwo.pDraw, toFairOdds(d.oneXtwo.pDraw))}
           ${marketRow(`2 — ${d.awayName}`, d.oneXtwo.pAway, toFairOdds(d.oneXtwo.pAway))}
         </div>
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-sky-400 uppercase tracking-wider">Double Chance</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Double Chance</div>
           ${marketRow(`1X (${d.homeName} / Seri)`, d.dc.p1X, toFairOdds(d.dc.p1X))}
           ${marketRow(`X2 (Seri / ${d.awayName})`, d.dc.pX2, toFairOdds(d.dc.pX2))}
           ${marketRow(`12 (${d.homeName} / ${d.awayName})`, d.dc.p12, toFairOdds(d.dc.p12))}
         </div>
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-amber-400 uppercase tracking-wider">Handicap Eropa (3-Way)</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Handicap Eropa</div>
           ${marketRow(`${d.homeName} (-1)`, d.ehMinus1.hW, toFairOdds(d.ehMinus1.hW))}
           ${marketRow('Seri (-1)', d.ehMinus1.d, toFairOdds(d.ehMinus1.d))}
           ${marketRow(`${d.awayName} (+1)`, d.ehMinus1.aW, toFairOdds(d.ehMinus1.aW))}
@@ -808,100 +827,69 @@
       `;
     } else if (currentTipsFilter === 'ah') {
       bodyHtml = `
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">Asian Handicap (AH)</span>
-            <span class="text-[9.5px] text-slate-500">Home / Away</span>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between px-0.5">
+            <span class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Asian Handicap</span>
+            <span class="text-[10px] text-slate-500">Home / Away</span>
           </div>
           <div class="space-y-1.5">
-            ${d.ahMarkets.map(row => `
-              <div class="grid grid-cols-2 gap-1.5">
-                <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-[#0e121b] border border-white/[0.05]">
-                  <span class="text-[10.5px] font-bold text-slate-200">H ${row.hLabel}</span>
-                  <span class="text-[11px] font-extrabold text-emerald-400">${row.hRes.fairOdds}</span>
-                </div>
-                <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-[#0e121b] border border-white/[0.05]">
-                  <span class="text-[10.5px] font-bold text-slate-200">A ${row.aLabel}</span>
-                  <span class="text-[11px] font-extrabold text-sky-400">${row.aRes.fairOdds}</span>
-                </div>
-              </div>
-            `).join('')}
+            ${d.ahMarkets.map(row =>
+              renderSplitGrid(`H ${row.hLabel}`, row.hRes.fairOdds, undefined, `A ${row.aLabel}`, row.aRes.fairOdds, undefined)
+            ).join('')}
           </div>
         </div>
       `;
     } else if (currentTipsFilter === 'totals') {
-      const renderOUBlock = (title, color, lines) => `
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold ${color} uppercase tracking-wider">${title}</div>
+      const renderOUBlock = (title, lines) => `
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
+          <div class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 px-0.5">${title}</div>
           <div class="space-y-1.5">
-            ${lines.map(l => `
-              <div class="grid grid-cols-2 gap-1.5">
-                <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-[#0e121b] border border-white/[0.05]">
-                  <span class="text-[10.5px] font-bold text-slate-200">Over ${l.line}</span>
-                  <div class="text-right">
-                    <span class="text-[11px] font-extrabold text-emerald-400">${l.overOdds}</span>
-                    <span class="text-[9px] text-slate-500 ml-1">${toPct(l.overProb)}</span>
-                  </div>
-                </div>
-                <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-[#0e121b] border border-white/[0.05]">
-                  <span class="text-[10.5px] font-bold text-slate-200">Under ${l.line}</span>
-                  <div class="text-right">
-                    <span class="text-[11px] font-extrabold text-amber-400">${l.underOdds}</span>
-                    <span class="text-[9px] text-slate-500 ml-1">${toPct(l.underProb)}</span>
-                  </div>
-                </div>
-              </div>
-            `).join('')}
+            ${lines.map(l =>
+              renderSplitGrid(`Over ${l.line}`, l.overOdds, l.overProb, `Under ${l.line}`, l.underOdds, l.underProb)
+            ).join('')}
           </div>
         </div>
       `;
 
       bodyHtml =
-        renderOUBlock('Total Gol (Over / Under)', 'text-emerald-400', d.totalLines) +
-        renderOUBlock(`Total 1 — ${d.homeName}`, 'text-sky-400', d.total1Lines) +
-        renderOUBlock(`Total 2 — ${d.awayName}`, 'text-rose-400', d.total2Lines);
+        renderOUBlock('Total Gol (Over / Under)', d.totalLines) +
+        renderOUBlock(`Total 1 — ${d.homeName}`, d.total1Lines) +
+        renderOUBlock(`Total 2 — ${d.awayName}`, d.total2Lines);
     } else if (currentTipsFilter === 'btts') {
       bodyHtml = `
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">BTTS (Kedua Tim Cetak Gol)</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">BTTS (Kedua Tim Gol)</div>
           ${marketRow('Yes (Keduanya Gol)', d.btts.yes, toFairOdds(d.btts.yes))}
           ${marketRow('No (Salah Satu / 0-0)', d.btts.no, toFairOdds(d.btts.no))}
         </div>
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-sky-400 uppercase tracking-wider">Combo Populer</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Combo Populer</div>
           ${d.combos.map(c => marketRow(c.label, c.prob, toFairOdds(c.prob))).join('')}
         </div>
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-amber-400 uppercase tracking-wider">Ganjil / Genap (Odd / Even)</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Ganjil / Genap</div>
           ${marketRow('Ganjil (Odd)', d.oddEven.odd, toFairOdds(d.oddEven.odd))}
           ${marketRow('Genap (Even)', d.oddEven.even, toFairOdds(d.oddEven.even))}
         </div>
       `;
     } else if (currentTipsFilter === 'half') {
       bodyHtml = `
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">Babak 1 (1H) — 1X2</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Babak 1 (1H) — 1X2</div>
           ${marketRow(`1H ${d.homeName}`, d.firstHalf.pHome, toFairOdds(d.firstHalf.pHome))}
           ${marketRow('1H Seri', d.firstHalf.pDraw, toFairOdds(d.firstHalf.pDraw))}
           ${marketRow(`1H ${d.awayName}`, d.firstHalf.pAway, toFairOdds(d.firstHalf.pAway))}
         </div>
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-sky-400 uppercase tracking-wider">Babak 1 (1H) — Over / Under</div>
-          ${d.firstHalf.totals.map(l => `
-            <div class="grid grid-cols-2 gap-1.5">
-              <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-[#0e121b] border border-white/[0.05]">
-                <span class="text-[10.5px] font-bold text-slate-200">1H Over ${l.line}</span>
-                <span class="text-[11px] font-extrabold text-emerald-400">${l.overOdds}</span>
-              </div>
-              <div class="flex items-center justify-between px-2.5 py-2 rounded-xl bg-[#0e121b] border border-white/[0.05]">
-                <span class="text-[10.5px] font-bold text-slate-200">1H Under ${l.line}</span>
-                <span class="text-[11px] font-extrabold text-amber-400">${l.underOdds}</span>
-              </div>
-            </div>
-          `).join('')}
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
+          <div class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 px-0.5">Babak 1 (1H) — Over / Under</div>
+          <div class="space-y-1.5">
+            ${d.firstHalf.totals.map(l =>
+              renderSplitGrid(`1H Over ${l.line}`, l.overOdds, undefined, `1H Under ${l.line}`, l.underOdds, undefined)
+            ).join('')}
+          </div>
         </div>
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-3 space-y-2">
-          <div class="text-[11px] font-bold text-amber-400 uppercase tracking-wider">Top 5 Correct Score</div>
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Top 5 Correct Score</div>
           ${d.topScores.map(s => marketRow(`Skor ${s.score}`, s.prob, toFairOdds(s.prob))).join('')}
         </div>
       `;
@@ -909,7 +897,7 @@
 
     container.innerHTML = bestPickCard + headerCard + renderFilterPills() + bodyHtml + `
       <p class="text-[10px] text-slate-500 text-center pt-1 pb-2">
-        Model Poisson berbobot (Form + H2H + Odds) • Bukan jaminan hasil.
+        Estimasi statistik Poisson berbobot (Form, H2H & Odds) · Bukan jaminan hasil.
       </p>
     `;
   }
@@ -926,9 +914,9 @@
 
     container.classList.remove('hidden');
     container.innerHTML = `
-      <div class="flex flex-col items-center justify-center py-10 text-slate-400 gap-2">
-        <i class="fa-solid fa-circle-notch fa-spin text-xl text-emerald-400"></i>
-        <p class="text-xs font-semibold">Menganalisis form, H2H & odds...</p>
+      <div class="flex flex-col items-center justify-center py-12 text-slate-500 gap-2">
+        <i class="fa-solid fa-circle-notch fa-spin text-lg text-slate-300"></i>
+        <p class="text-[11px] font-medium">Menganalisis form, H2H & odds...</p>
       </div>
     `;
 
@@ -982,25 +970,24 @@
         factors.push(anchor.label);
       } else {
         container.innerHTML = `
-          <div class="bg-[#131822] border border-white/[0.08] rounded-2xl p-5 text-center space-y-2">
-            <i class="fa-solid fa-triangle-exclamation text-amber-400 text-xl"></i>
-            <div class="text-xs font-bold text-white">Data form & odds asli belum tersedia</div>
-            <p class="text-[11px] text-slate-400">
-              Sumber data untuk <b>${ctx.homeName}</b> vs <b>${ctx.awayName}</b> tidak mengembalikan riwayat skor maupun odds.
+          <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-6 text-center space-y-1.5">
+            <div class="text-[12.5px] font-semibold text-slate-200">Data form & odds belum tersedia</div>
+            <p class="text-[11px] text-slate-500">
+              Sumber data untuk <b class="text-slate-300">${ctx.homeName}</b> vs <b class="text-slate-300">${ctx.awayName}</b> belum mengembalikan riwayat skor maupun odds.
             </p>
           </div>
         `;
         return;
       }
 
-      const sampleInfo = factors.join(' • ');
+      const sampleInfo = factors.join(' · ');
       currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats, sampleInfo);
       renderTipsContent();
     } catch (err) {
       container.innerHTML = `
-        <div class="bg-[#131822] border border-rose-500/30 rounded-2xl p-4 text-center space-y-1.5">
-          <div class="text-xs font-bold text-rose-400">Gagal memuat Tips</div>
-          <div class="text-[10.5px] text-slate-300 break-words">${err?.message || err}</div>
+        <div class="bg-[#11151d] border border-white/[0.08] rounded-2xl p-4 text-center space-y-1.5">
+          <div class="text-xs font-semibold text-slate-200">Gagal memuat Tips</div>
+          <div class="text-[10.5px] text-slate-500 break-words">${err?.message || err}</div>
         </div>
       `;
     }
