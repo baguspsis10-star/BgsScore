@@ -1,5 +1,5 @@
 // ==========================================
-// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + WIKIPEDIA PHOTO LOADER + AUTO-SETTLE + FLOATING SYNC + ALL-COMPETITION FORM & H2H WITH LOGOS)
+// API & NETWORK DATA FETCHING MODULE (ESPN API + LIGA 1/2 + THESPORTSDB PHOTO LOADER + AUTO-SETTLE + FLOATING SYNC + ALL-COMPETITION FORM & H2H WITH LOGOS)
 // ==========================================
 
 // URL Backend Replit BRI Liga 1 (Fallback / Legacy Reference)
@@ -443,28 +443,28 @@ async function loadMultiTierLeagueLogo(img, leagueId, leagueName, primaryUrl) {
 }
 
 // ==========================================
-// 2. WIKIPEDIA & ESPN MULTI-TIER PLAYER PHOTO LOADER (ANTI-BLOCK & ANTI-LOGO)
+// 2. THESPORTSDB (CUTOUT) & ESPN MULTI-TIER PLAYER PHOTO LOADER (NO WIKIPEDIA)
 // ==========================================
-const wikiPhotoQueue = [];
-let activeWikiPhotoRequests = 0;
-const MAX_CONCURRENT_WIKI_PHOTO = 2;
-const WIKI_PHOTO_DELAY_MS = 160;
+const tsdbPhotoQueue = [];
+let activeTsdbPhotoRequests = 0;
+const MAX_CONCURRENT_TSDB_PHOTO = 2;
+const TSDB_PHOTO_DELAY_MS = 180;
 const failedPlayerPhotoCache = new Set();
 
-function enqueueWikiPhotoTask(taskFn) {
+function enqueueTsdbPhotoTask(taskFn) {
   return new Promise((resolve) => {
-    wikiPhotoQueue.push({ taskFn, resolve });
-    processWikiPhotoQueue();
+    tsdbPhotoQueue.push({ taskFn, resolve });
+    processTsdbPhotoQueue();
   });
 }
 
-async function processWikiPhotoQueue() {
-  if (activeWikiPhotoRequests >= MAX_CONCURRENT_WIKI_PHOTO || wikiPhotoQueue.length === 0) {
+async function processTsdbPhotoQueue() {
+  if (activeTsdbPhotoRequests >= MAX_CONCURRENT_TSDB_PHOTO || tsdbPhotoQueue.length === 0) {
     return;
   }
 
-  activeWikiPhotoRequests++;
-  const { taskFn, resolve } = wikiPhotoQueue.shift();
+  activeTsdbPhotoRequests++;
+  const { taskFn, resolve } = tsdbPhotoQueue.shift();
 
   try {
     const result = await taskFn();
@@ -473,69 +473,46 @@ async function processWikiPhotoQueue() {
     resolve(null);
   } finally {
     setTimeout(() => {
-      activeWikiPhotoRequests--;
-      processWikiPhotoQueue();
-    }, WIKI_PHOTO_DELAY_MS);
+      activeTsdbPhotoRequests--;
+      processTsdbPhotoQueue();
+    }, TSDB_PHOTO_DELAY_MS);
   }
 }
 
-async function searchWikipediaFootballerThumb(playerName, lang = 'en') {
-  const query = lang === 'id'
-    ? `${playerName} pemain sepak bola`
-    : `${playerName} footballer`;
+async function fetchTheSportsDBPlayerPhoto(cleanedName) {
+  return enqueueTsdbPhotoTask(async () => {
+    const endpoint = `https://www.thesportsdb.com/api/v1/json/3/searchplayers.php?p=${encodeURIComponent(cleanedName)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
 
-  const endpoint = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=4&prop=pageimages|description&piprop=thumbnail&pithumbsize=240`;
+    try {
+      const res = await fetch(endpoint, { signal: controller.signal });
+      if (!res.ok) return null;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+      const data = await res.json();
+      const players = Array.isArray(data?.player) ? data.player : [];
+      if (players.length === 0) return null;
 
-  try {
-    const res = await fetch(endpoint, { signal: controller.signal });
-    if (!res.ok) return null;
+      // Utamakan pemain sepak bola & nama yang cocok
+      const soccerPlayers = players.filter(p =>
+        /soccer|football/i.test(String(p.strSport || ''))
+      );
+      const pool = soccerPlayers.length > 0 ? soccerPlayers : players;
 
-    const data = await res.json();
-    const pages = Object.values(data?.query?.pages || {});
-    if (pages.length === 0) return null;
-
-    pages.sort((a, b) => (a.index || 99) - (b.index || 99));
-
-    const footballKeywords = /football|soccer|midfielder|defender|forward|striker|goalkeeper|winger|sepak bola|pemain bola|kiper|bek|gelandang|penyerang/i;
-    const clubOrLogoKeywords = /football club|soccer club|f\.c\.|s\.c\.|national.*team|tim nasional/i;
-    const badImageKeywords = /\.svg|logo|crest|emblem|badge|flag_of|kit_|jersey|stadium|trophy/i;
-
-    const isValidPlayerPage = (p) => {
-      const src = p.thumbnail?.source || '';
-      const desc = p.description || '';
-      if (!src || badImageKeywords.test(src)) return false;
-      if (clubOrLogoKeywords.test(desc)) return false;
-      return true;
-    };
-
-    const bestMatch =
-      pages.find(p => isValidPlayerPage(p) && footballKeywords.test(p.description || '')) ||
-      pages.find(p => {
-        if (!isValidPlayerPage(p)) return false;
+      const matched = pool.find(p => {
         if (typeof isPlayerNameMatching === 'function') {
-          return isPlayerNameMatching(playerName, p.title);
+          return isPlayerNameMatching(cleanedName, p.strPlayer);
         }
-        return String(p.title || '').toLowerCase().includes(playerName.toLowerCase());
-      });
+        return String(p.strPlayer || '').toLowerCase().includes(cleanedName.toLowerCase());
+      }) || pool[0];
 
-    return bestMatch?.thumbnail?.source || null;
-  } catch (e) {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function fetchWikipediaPlayerPhotoSafe(cleanedName) {
-  return enqueueWikiPhotoTask(async () => {
-    let thumbUrl = await searchWikipediaFootballerThumb(cleanedName, 'en');
-    if (!thumbUrl) {
-      thumbUrl = await searchWikipediaFootballerThumb(cleanedName, 'id');
+      // Prioritas: strCutout (PNG transparan) -> strThumb
+      return matched?.strCutout || matched?.strThumb || null;
+    } catch (e) {
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
-    return thumbUrl;
   });
 }
 
@@ -562,7 +539,7 @@ async function safeSavePhotoCache(key, val) {
   } catch (e) {}
 }
 
-// Multi-Tier Player Photo Loader (Memory -> IndexedDB -> ESPN -> Wikipedia Anti-Block -> Avatar)
+// Multi-Tier Player Photo Loader (Memory -> IndexedDB -> TheSportsDB Cutout -> ESPN -> Avatar)
 async function loadMultiTierPlayerPhoto(img, pId, pName) {
   if (!pName || (typeof dataSaverMode !== 'undefined' && dataSaverMode) || img.dataset.photoProcessed === 'true') return;
   img.dataset.photoProcessed = 'true';
@@ -577,7 +554,8 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     return;
   }
 
-  const cacheKey = `player_wiki_v3_${cleanedName.toLowerCase()}`;
+  // Key baru supaya cache Wikipedia lama di IndexedDB otomatis diabaikan
+  const cacheKey = `player_tsdb_v1_${cleanedName.toLowerCase()}`;
 
   if (typeof playerPhotoCache !== 'undefined' && playerPhotoCache[cacheKey]) {
     applySafePlayerImage(img, playerPhotoCache[cacheKey], cleanedName);
@@ -600,6 +578,16 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     return;
   }
 
+  // 1. Prioritas utama: TheSportsDB (strCutout transparan / strThumb)
+  const tsdbUrl = await fetchTheSportsDBPlayerPhoto(cleanedName);
+  if (tsdbUrl) {
+    if (typeof playerPhotoCache !== 'undefined') playerPhotoCache[cacheKey] = tsdbUrl;
+    await safeSavePhotoCache(cacheKey, tsdbUrl);
+    applySafePlayerImage(img, tsdbUrl, cleanedName);
+    return;
+  }
+
+  // 2. Fallback: Headshot resmi ESPN (jika punya ID numerik)
   const isNumericEspnId = /^\d+$/.test(String(pId || '').trim());
   if (isNumericEspnId) {
     const espnUrl = `https://a.espncdn.com/i/headshots/soccer/players/full/${pId}.png`;
@@ -619,14 +607,7 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
     }
   }
 
-  const wikiUrl = await fetchWikipediaPlayerPhotoSafe(cleanedName);
-  if (wikiUrl) {
-    if (typeof playerPhotoCache !== 'undefined') playerPhotoCache[cacheKey] = wikiUrl;
-    await safeSavePhotoCache(cacheKey, wikiUrl);
-    applySafePlayerImage(img, wikiUrl, cleanedName);
-    return;
-  }
-
+  // 3. Fallback akhir: Avatar polos
   failedPlayerPhotoCache.add(cacheKey);
   await safeSavePhotoCache(cacheKey, 'NONE');
   showPlayerCircleFallback(img, cleanedName);
@@ -635,7 +616,7 @@ async function loadMultiTierPlayerPhoto(img, pId, pName) {
 // Fallback Lingkaran Avatar Bulat
 function showPlayerCircleFallback(img, pName) {
   img.onerror = null;
-  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(pName || 'P')}&background=15803d&color=ffffff&bold=true&rounded=true&size=128`;
+  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(pName || 'P')}&background=1a2130&color=e2e8f0&bold=true&rounded=true&size=128`;
   img.src = avatarUrl;
 }
 
@@ -1055,14 +1036,12 @@ async function fetchTeamFinishedSchedulePool(leagueId, teamId) {
   if (!teamId) return [];
   const currentYear = new Date().getFullYear();
 
-  // Gunakan slug 'all' agar semua kompetisi (Liga domestik, Cup, UCL, UEL, Super Cup) ikut tertarik
   const urls = [
     `https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule`,
     `https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule?season=${currentYear - 1}`,
     `https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/${teamId}/schedule?season=${currentYear - 2}`
   ];
 
-  // Tambahkan fallback spesifik liga jika tersedia
   if (leagueId && leagueId !== 'all') {
     urls.push(`https://site.api.espn.com/apis/site/v2/sports/soccer/${leagueId}/teams/${teamId}/schedule`);
   }
@@ -1084,7 +1063,6 @@ async function fetchTeamFinishedSchedulePool(leagueId, teamId) {
     if (state === 'post') {
       const idKey = String(e.id);
       const existing = combinedMap.get(idKey);
-      // Prioritaskan objek event yang memiliki informasi nama liga/turnamen lebih lengkap
       if (!existing || (!existing.league && e.league)) {
         combinedMap.set(idKey, e);
       }
@@ -1114,7 +1092,6 @@ function buildSafeFormBlockHtml(teamName, matches, teamId) {
     `;
   }
 
-  // Ringkasan strip M/S/K mini di header klub
   const formPills = matches.slice(0, 5).map(m => {
     const comp = m.competitions?.[0] || m;
     const hTeam = comp.competitors?.find(c => c.homeAway === 'home') || comp.competitors?.[0];
