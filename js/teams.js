@@ -37,6 +37,23 @@ function getSafeClubLogo(leagueId, teamId, teamName = '') {
     : PLAIN_SHIELD_LOGO;
 }
 
+// Helper: Ambil status event (kompatibel dengan endpoint scoreboard & schedule ESPN)
+function getEventState(e) {
+  return e?.status?.type?.state || e?.competitions?.[0]?.status?.type?.state || '';
+}
+
+// Helper: Ambil skor aman (bisa berupa angka, string, atau objek { value, displayValue })
+function parseCompetitorScore(comp) {
+  const s = comp?.score;
+  if (s === undefined || s === null) return 0;
+  if (typeof s === 'object') {
+    if (s.value !== undefined && s.value !== null) return Number(s.value) || 0;
+    if (s.displayValue !== undefined && s.displayValue !== null) return Number(s.displayValue) || 0;
+    return 0;
+  }
+  return Number(s) || 0;
+}
+
 // Open Team Detail Modal
 async function openTeamDetail(leagueId, teamId, teamName, event) {
   if (event) event.stopPropagation();
@@ -197,13 +214,13 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
     const upcoming = allEvents
       .filter(e => {
         const d = new Date(e.date);
-        const state = e.status?.type?.state;
+        const state = getEventState(e);
         return (state === 'pre' || state === 'in') && d >= new Date(now.getTime() - 12 * 3600 * 1000);
       })
       .sort((a, b) => new Date(a.date) - new Date(b.date));
 
     const finished = allEvents
-      .filter(e => e.status?.type?.state === 'post')
+      .filter(e => getEventState(e) === 'post')
       .sort((a, b) => new Date(b.date) - new Date(a.date))
       .slice(0, 5);
 
@@ -220,8 +237,10 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
       const hLogo = getTeamLogo(home?.team);
       const aLogo = getTeamLogo(away?.team);
       const dObj = new Date(nextEvt.date);
-      const timeStr = nextEvt.status?.type?.state === 'in'
-        ? (nextEvt.status?.type?.shortDetail || 'LIVE')
+      const state = getEventState(nextEvt);
+      const shortDetail = nextEvt.status?.type?.shortDetail || comp?.status?.type?.shortDetail || 'LIVE';
+      const timeStr = state === 'in'
+        ? shortDetail
         : dObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
       const dayStr = dObj.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
       const safeLeague = String(nextEvt.leagueName || 'Kompetisi').replace(/'/g, "\\'");
@@ -240,7 +259,7 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
             <span class="text-xs font-bold text-slate-100 truncate">${hName}</span>
             <img src="${hLogo}" class="w-7 h-7 object-contain shrink-0" alt="">
           </div>
-          <span class="text-sm font-black ${nextEvt.status?.type?.state === 'in' ? 'text-rose-400' : 'text-white'} tabular-nums shrink-0 px-1">${timeStr}</span>
+          <span class="text-sm font-black ${state === 'in' ? 'text-rose-400' : 'text-white'} tabular-nums shrink-0 px-1">${timeStr}</span>
           <div class="flex items-center gap-2 flex-1 justify-start min-w-0">
             <img src="${aLogo}" class="w-7 h-7 object-contain shrink-0" alt="">
             <span class="text-xs font-bold text-slate-100 truncate">${aName}</span>
@@ -257,8 +276,8 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
         const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
         const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
         const isHome = String(home?.team?.id) === String(teamId);
-        const hScore = Number(home?.score) || 0;
-        const aScore = Number(away?.score) || 0;
+        const hScore = parseCompetitorScore(home);
+        const aScore = parseCompetitorScore(away);
         const myScore = isHome ? hScore : aScore;
         const oppScore = isHome ? aScore : hScore;
         const oppTeam = isHome ? away?.team : home?.team;
@@ -286,9 +305,10 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
       container.appendChild(formCard);
     }
 
-    // 3. Daftar Pertandingan Mendatang (FotMob List)
-    if (upcoming.length > 0) {
-      const rows = upcoming.slice(0, 6).map(evt => {
+    // 3. Daftar Pertandingan Mendatang (tanpa menduplikasi pertandingan berikutnya)
+    const restUpcoming = upcoming.slice(1, 6);
+    if (restUpcoming.length > 0) {
+      const rows = restUpcoming.map(evt => {
         const comp = evt.competitions?.[0];
         const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
         const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
@@ -325,7 +345,7 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
         <div class="divide-y divide-white/[0.05]">${rows}</div>
       `;
       container.appendChild(listCard);
-    } else if (finished.length === 0) {
+    } else if (upcoming.length === 0 && finished.length === 0) {
       container.innerHTML = `
         <div class="p-4 bg-[#131822] rounded-2xl text-xs text-slate-400 border border-white/[0.07] text-center">
           Tidak ada data pertandingan untuk klub ini.
@@ -428,31 +448,33 @@ function generateFallbackSquadData() {
 function renderExactScreenshotSquadUI(coach, players, container) {
   container.innerHTML = '';
 
-  const coachName = coach ? coach.displayName : '-';
-  const coachNation = coach && coach.nationality ? `${coach.flag || ''} ${coach.nationality}` : '-';
-  const coachAge = coach && coach.age ? coach.age : '-';
+  // Tampilkan kartu Pelatih hanya jika data tersedia
+  if (coach && coach.displayName && coach.displayName !== '-') {
+    const coachNation = coach.nationality ? `${coach.flag || ''} ${coach.nationality}` : '-';
+    const coachAge = coach.age ? coach.age : '-';
 
-  const coachCard = document.createElement('div');
-  coachCard.className = 'bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden mb-3';
-  coachCard.innerHTML = `
-    <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.06]">
-      <span class="text-xs font-extrabold text-white">Pelatih</span>
-      <span class="text-[11px] font-semibold text-slate-400">Usia</span>
-    </div>
-    <div class="flex items-center justify-between gap-2 px-3.5 py-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-full bg-[#1a2130] shrink-0 border border-white/[0.08] flex items-center justify-center text-slate-300">
-          <i class="fa-solid fa-user-tie text-sm"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="text-xs font-bold text-white truncate">${coachName}</div>
-          <div class="text-[11px] text-slate-400 truncate mt-0.5">${coachNation}</div>
-        </div>
+    const coachCard = document.createElement('div');
+    coachCard.className = 'bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden mb-3';
+    coachCard.innerHTML = `
+      <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.06]">
+        <span class="text-xs font-extrabold text-white">Pelatih</span>
+        <span class="text-[11px] font-semibold text-slate-400">Usia</span>
       </div>
-      <span class="text-xs font-bold text-slate-300 tabular-nums shrink-0">${coachAge}</span>
-    </div>
-  `;
-  container.appendChild(coachCard);
+      <div class="flex items-center justify-between gap-2 px-3.5 py-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-full bg-[#1a2130] shrink-0 border border-white/[0.08] flex items-center justify-center text-slate-300">
+            <i class="fa-solid fa-user-tie text-sm"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-white truncate">${coach.displayName}</div>
+            <div class="text-[11px] text-slate-400 truncate mt-0.5">${coachNation}</div>
+          </div>
+        </div>
+        <span class="text-xs font-bold text-slate-300 tabular-nums shrink-0">${coachAge}</span>
+      </div>
+    `;
+    container.appendChild(coachCard);
+  }
 
   const posCategories = [
     { name: 'Goalkeeper', label: 'Kiper' },
