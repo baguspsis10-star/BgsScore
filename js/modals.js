@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + COMPACT UNIFORM TABS + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + COMPACT UNIFORM TABS + INLINE IMPORTANT TAB FIX + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER)
 
 let globalModalZIndex = 50;
 let modalCountdownTimer = null;
@@ -114,12 +114,14 @@ function ensureModalMotionStyles() {
     }
     #detail-modal [id^="mtab-"].bgs-mtab-active {
       color: #f8fafc !important;
+      -webkit-text-fill-color: #f8fafc !important;
       font-weight: 800 !important;
-      background: rgba(255, 255, 255, 0.08) !important;
-      border-color: rgba(255, 255, 255, 0.14) !important;
+      background: rgba(255, 255, 255, 0.12) !important;
+      border-color: rgba(255, 255, 255, 0.2) !important;
     }
     #detail-modal [id^="mtab-"].bgs-mtab-inactive {
       color: #94a3b8 !important;
+      -webkit-text-fill-color: #94a3b8 !important;
       font-weight: 600 !important;
       background: transparent !important;
       border-color: transparent !important;
@@ -2706,7 +2708,7 @@ function renderModalCompleteData(data, leagueId) {
   document.getElementById('mcontent-lineup').innerHTML = lineupHtml;
 }
 
-// SWITCH TAB DETAIL PERTANDINGAN (FULLSCREEN ALL TABS + COMPACT UNIFORM + FIX BUG KAPSUL PUTIH)
+// SWITCH TAB DETAIL PERTANDINGAN (FULLSCREEN ALL TABS + COMPACT UNIFORM + INLINE !IMPORTANT FIX)
 function switchModalTab(tabName) {
   ensureModalMotionStyles();
   const dataContainer = document.getElementById('modal-data-container');
@@ -2724,15 +2726,40 @@ function switchModalTab(tabName) {
   allTabBtns.forEach(btn => {
     const key = btn.id.replace('mtab-', '');
     const isActive = key === tabName;
+
     btn.classList.remove(
       'tab-pill-active', 'active', 'bg-white', 'text-black',
       'text-slate-900', 'text-[#0b0e14]', 'shadow', 'shadow-sm',
       'bgs-mtab-active', 'bgs-mtab-inactive'
     );
     btn.classList.add(isActive ? 'bgs-mtab-active' : 'bgs-mtab-inactive');
+
+    // Paksa warna lewat inline !important agar tidak ditimpa CSS lama
     if (isActive) {
+      btn.style.setProperty('color', '#f8fafc', 'important');
+      btn.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
+      btn.style.setProperty('background', 'rgba(255, 255, 255, 0.12)', 'important');
+      btn.style.setProperty('border', '1px solid rgba(255, 255, 255, 0.2)', 'important');
+      btn.style.setProperty('font-weight', '800', 'important');
+      btn.style.setProperty('opacity', '1', 'important');
+      btn.style.setProperty('visibility', 'visible', 'important');
       btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    } else {
+      btn.style.setProperty('color', '#94a3b8', 'important');
+      btn.style.setProperty('-webkit-text-fill-color', '#94a3b8', 'important');
+      btn.style.setProperty('background', 'transparent', 'important');
+      btn.style.setProperty('border', '1px solid transparent', 'important');
+      btn.style.setProperty('font-weight', '600', 'important');
+      btn.style.setProperty('opacity', '1', 'important');
+      btn.style.setProperty('visibility', 'visible', 'important');
     }
+
+    // Pastikan ikon/span di dalam tombol ikut mewarisi warna
+    btn.querySelectorAll('*').forEach(child => {
+      child.style.setProperty('color', isActive ? '#f8fafc' : '#94a3b8', 'important');
+      child.style.setProperty('-webkit-text-fill-color', isActive ? '#f8fafc' : '#94a3b8', 'important');
+      child.style.setProperty('opacity', '1', 'important');
+    });
   });
 
   allTabContents.forEach(content => {
