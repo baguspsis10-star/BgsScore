@@ -1,5 +1,5 @@
 // ==========================================
-// TEAMS & CLUB DETAILS MODULE (MODERN OBSIDIAN MATTE THEME)
+// TEAMS & CLUB DETAILS MODULE (FOTMOB OBSIDIAN STYLE)
 // ==========================================
 
 // Check if Team is Favorited
@@ -21,12 +21,27 @@ function toggleTeamFavorite(teamId, e) {
   loadData(true);
 }
 
+// Helper: Ambil logo tim aman
+function getSafeClubLogo(leagueId, teamId, teamName = '') {
+  if (typeof dataSaverMode !== 'undefined' && dataSaverMode) return PLAIN_SHIELD_LOGO;
+  if (
+    typeof isLiga1LeagueId === 'function' &&
+    isLiga1LeagueId(leagueId) &&
+    typeof getLiga1ClubLogo === 'function'
+  ) {
+    const l1Logo = getLiga1ClubLogo(teamName);
+    if (l1Logo) return l1Logo;
+  }
+  return teamId
+    ? `https://a.espncdn.com/i/teamlogos/soccer/500/${teamId}.png`
+    : PLAIN_SHIELD_LOGO;
+}
+
 // Open Team Detail Modal
 async function openTeamDetail(leagueId, teamId, teamName, event) {
   if (event) event.stopPropagation();
   currentOpenTeam = { leagueId, teamId, teamName };
 
-  // Tutup modal detail pertandingan jika sedang terbuka
   if (typeof closeModal === 'function') {
     closeModal();
   }
@@ -39,51 +54,35 @@ async function openTeamDetail(leagueId, teamId, teamName, event) {
   }
   modal.classList.remove('hidden');
 
-  switchTeamModalTab('player');
+  switchTeamModalTab('summary');
 
   const isFavTeam = isTeamFavorite(teamId);
   const banner = document.getElementById('team-modal-banner');
   const leagueObj = LEAGUES.find(l => l.id === leagueId);
-  const leagueLabel = leagueObj?.name || 'Klub Sepak Bola';
-  const leagueFlag = leagueObj?.flag || '';
-
-  const officialLiga1Logo =
-    typeof isLiga1LeagueId === 'function' &&
-    isLiga1LeagueId(leagueId) &&
-    typeof getLiga1ClubLogo === 'function'
-      ? getLiga1ClubLogo(teamName)
-      : '';
-
-  const teamLogo = dataSaverMode
-    ? PLAIN_SHIELD_LOGO
-    : officialLiga1Logo ||
-      `https://a.espncdn.com/i/teamlogos/soccer/500/${teamId}.png`;
-
+  const leagueLabel = leagueObj?.country || leagueObj?.name || 'Klub Sepak Bola';
+  const teamLogo = getSafeClubLogo(leagueId, teamId, teamName);
   const safeTeamName = String(teamName || '').replace(/'/g, "\\'");
 
+  banner.className = 'flex items-center justify-between gap-3 py-1';
   banner.innerHTML = `
     <div class="flex items-center gap-3 min-w-0 flex-1">
-      <div class="w-13 h-13 sm:w-14 sm:h-14 bg-[#1a2130] rounded-2xl p-2 border border-white/[0.08] flex items-center justify-center shrink-0">
-        <img src="${teamLogo}" loading="lazy" class="w-full h-full object-contain" onerror="this.src='${PLAIN_SHIELD_LOGO}'" alt="${teamName}">
+      <div class="w-14 h-14 bg-[#1a2130] rounded-2xl p-2 border border-white/[0.08] flex items-center justify-center shrink-0 overflow-hidden">
+        <img src="${teamLogo}" loading="lazy" class="w-10 h-10 object-contain" onerror="this.src='${PLAIN_SHIELD_LOGO}'" alt="${teamName}">
       </div>
       <div class="min-w-0">
-        <h2 class="text-sm sm:text-base font-black text-white leading-tight flex items-center gap-1.5 truncate">
-          <span class="truncate">${teamName}</span>
-          ${isFavTeam ? '<i class="fa-solid fa-star text-amber-400 text-[10px] shrink-0"></i>' : ''}
-        </h2>
-        <p class="text-[11px] text-slate-400 font-semibold mt-0.5 truncate flex items-center gap-1">
-          ${leagueFlag ? `<span>${leagueFlag}</span>` : ''}
-          <span class="truncate">${leagueLabel}</span>
-        </p>
+        <h2 class="text-base font-black text-white leading-tight truncate">${teamName}</h2>
+        <p class="text-xs text-slate-400 font-medium mt-0.5 truncate">${leagueLabel}</p>
       </div>
     </div>
-    <div class="flex items-center gap-2 shrink-0">
-      <button onclick="toggleTeamFavorite('${teamId}', event); openTeamDetail('${leagueId}', '${teamId}', '${safeTeamName}');"
-        class="w-9 h-9 bg-[#1a2130] border ${isFavTeam ? 'border-amber-400/50 bg-amber-500/10' : 'border-white/[0.08] hover:border-amber-400/50'} rounded-xl flex items-center justify-center transition"
-        title="Jadikan Tim Favorit">
-        <i class="${isFavTeam ? 'fa-solid fa-star text-amber-400' : 'fa-regular fa-star text-slate-400'} text-sm"></i>
-      </button>
-    </div>
+    <button onclick="toggleTeamFavorite('${teamId}', event); openTeamDetail('${leagueId}', '${teamId}', '${safeTeamName}');"
+      class="px-4 py-1.5 rounded-full border text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
+        isFavTeam
+          ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+          : 'bg-transparent border-white/30 text-white hover:bg-white/10'
+      }">
+      <i class="${isFavTeam ? 'fa-solid fa-check' : 'fa-regular fa-star'} text-[11px]"></i>
+      <span>${isFavTeam ? 'Diikuti' : 'Ikuti'}</span>
+    </button>
   `;
 
   await Promise.all([
@@ -109,7 +108,7 @@ function switchTeamModalTab(tabName) {
 
     if (btn && content) {
       if (t === tabName) {
-        btn.className = "flex-1 py-2 text-xs font-extrabold text-emerald-400 border-b-2 border-emerald-500 transition";
+        btn.className = "flex-1 py-2 text-xs font-extrabold text-white border-b-2 border-emerald-500 transition";
         content.classList.remove('hidden');
       } else {
         btn.className = "flex-1 py-2 text-xs font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition";
@@ -119,7 +118,7 @@ function switchTeamModalTab(tabName) {
   });
 }
 
-// Load Team Matches Summary in Team Modal (Multi-Source Scoreboard Fetch)
+// Load Team Matches Summary (Next Match + Last 5 Strip + Full Fixtures ala FotMob)
 async function loadTeamMatchesSummary(leagueId, teamId) {
   const container = document.getElementById('tcontent-summary');
   container.innerHTML = `
@@ -131,16 +130,16 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
 
   try {
     const now = new Date();
-    const past2Weeks = new Date(now.getTime() - (14 * 24 * 60 * 60 * 1000));
-    const next3Weeks = new Date(now.getTime() + (21 * 24 * 60 * 60 * 1000));
-    const dateRangeStr = `${getFormattedDate(past2Weeks)}-${getFormattedDate(next3Weeks)}`;
+    const past3Weeks = new Date(now.getTime() - (21 * 24 * 60 * 60 * 1000));
+    const next4Weeks = new Date(now.getTime() + (28 * 24 * 60 * 60 * 1000));
+    const dateRangeStr = `${getFormattedDate(past3Weeks)}-${getFormattedDate(next4Weeks)}`;
 
     let targetLeague = (leagueId && leagueId !== 'all') ? leagueId : 'esp.1';
 
     const leagueList = Array.from(new Set([
       targetLeague,
       'esp.1', 'eng.1', 'ita.1', 'ger.1', 'fra.1', 'idn.1',
-      'uefa.champions', 'uefa.europa', 'esp.copa_del_rey', 'eng.fa'
+      'uefa.champions', 'uefa.europa'
     ]));
 
     const allEventsMap = new Map();
@@ -164,9 +163,7 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
           return {
             ...evt,
             leagueName: evt.leagueName || lInfo.name || 'Kompetisi',
-            leagueId: lId,
-            leagueLogo: evt.leagueLogo || lInfo.logo || '',
-            leagueFlag: evt.leagueFlag || lInfo.flag || ''
+            leagueId: lId
           };
         }))
         .catch(() => [])
@@ -179,9 +176,7 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
         return {
           ...evt,
           leagueName: evt.leagueName || lInfo.name || 'Kompetisi',
-          leagueId: targetLeague,
-          leagueLogo: evt.leagueLogo || lInfo.logo || '',
-          leagueFlag: evt.leagueFlag || lInfo.flag || ''
+          leagueId: targetLeague
         };
       }))
       .catch(() => []);
@@ -214,39 +209,128 @@ async function loadTeamMatchesSummary(leagueId, teamId) {
 
     container.innerHTML = '';
 
+    // 1. Kartu Pertandingan Berikutnya
     if (upcoming.length > 0) {
-      const upSec = document.createElement('div');
-      upSec.className = 'space-y-2';
-      upSec.innerHTML = `
-        <div class="flex items-center justify-between px-0.5">
-          <h4 class="text-[11px] font-extrabold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-            <i class="fa-regular fa-calendar-days text-sky-400"></i> Pertandingan Mendatang
-          </h4>
-          <span class="text-[10px] text-slate-400 font-semibold">${upcoming.length} laga</span>
+      const nextEvt = upcoming[0];
+      const comp = nextEvt.competitions?.[0];
+      const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
+      const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
+      const hName = home?.team?.shortDisplayName || home?.team?.displayName || 'Home';
+      const aName = away?.team?.shortDisplayName || away?.team?.displayName || 'Away';
+      const hLogo = getTeamLogo(home?.team);
+      const aLogo = getTeamLogo(away?.team);
+      const dObj = new Date(nextEvt.date);
+      const timeStr = nextEvt.status?.type?.state === 'in'
+        ? (nextEvt.status?.type?.shortDetail || 'LIVE')
+        : dObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
+      const dayStr = dObj.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
+      const safeLeague = String(nextEvt.leagueName || 'Kompetisi').replace(/'/g, "\\'");
+
+      const nextCard = document.createElement('div');
+      nextCard.className = 'bg-[#131822] border border-white/[0.07] rounded-2xl p-4 mb-3 cursor-pointer hover:bg-[#1a2130] transition';
+      nextCard.onclick = () => openMatchDetail(nextEvt.leagueId || leagueId, nextEvt.id, safeLeague);
+      nextCard.innerHTML = `
+        <h4 class="text-xs font-extrabold text-white mb-2">Pertandingan berikutnya</h4>
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11px] text-slate-400 font-medium">${dayStr}</span>
+          <span class="text-[9.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/[0.07] text-slate-300 border border-white/[0.08]">${nextEvt.leagueName || 'LIGA'}</span>
         </div>
-        <div id="team-upcoming-grid" class="space-y-2"></div>
-      `;
-      container.appendChild(upSec);
-      renderMatchesCards('team-upcoming-grid', upcoming, true);
-    } else {
-      container.innerHTML += `
-        <div class="p-4 bg-[#131822] rounded-2xl text-xs text-slate-400 border border-white/[0.07] text-center">
-          Tidak ada jadwal pertandingan mendatang.
+        <div class="flex items-center justify-center gap-3 py-1">
+          <div class="flex items-center gap-2 flex-1 justify-end min-w-0">
+            <span class="text-xs font-bold text-slate-100 truncate">${hName}</span>
+            <img src="${hLogo}" class="w-7 h-7 object-contain shrink-0" alt="">
+          </div>
+          <span class="text-sm font-black ${nextEvt.status?.type?.state === 'in' ? 'text-rose-400' : 'text-white'} tabular-nums shrink-0 px-1">${timeStr}</span>
+          <div class="flex items-center gap-2 flex-1 justify-start min-w-0">
+            <img src="${aLogo}" class="w-7 h-7 object-contain shrink-0" alt="">
+            <span class="text-xs font-bold text-slate-100 truncate">${aName}</span>
+          </div>
         </div>
       `;
+      container.appendChild(nextCard);
     }
 
+    // 2. Strip 5 Pertandingan Terakhir (FotMob Pill Style)
     if (finished.length > 0) {
-      const finSec = document.createElement('div');
-      finSec.className = 'space-y-2 pt-2';
-      finSec.innerHTML = `
-        <h4 class="text-[11px] font-extrabold text-slate-200 uppercase tracking-wider flex items-center gap-1.5 px-0.5">
-          <i class="fa-solid fa-circle-check text-emerald-400"></i> 5 Pertandingan Terakhir
-        </h4>
-        <div id="team-finished-grid" class="space-y-2"></div>
+      const formStrip = finished.slice(0, 5).map(evt => {
+        const comp = evt.competitions?.[0];
+        const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
+        const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
+        const isHome = String(home?.team?.id) === String(teamId);
+        const hScore = Number(home?.score) || 0;
+        const aScore = Number(away?.score) || 0;
+        const myScore = isHome ? hScore : aScore;
+        const oppScore = isHome ? aScore : hScore;
+        const oppTeam = isHome ? away?.team : home?.team;
+        const oppLogo = getTeamLogo(oppTeam);
+
+        let pillClass = 'bg-slate-600/80 text-white';
+        if (myScore > oppScore) pillClass = 'bg-emerald-600 text-white';
+        else if (myScore < oppScore) pillClass = 'bg-rose-600 text-white';
+
+        const safeLeague = String(evt.leagueName || 'Kompetisi').replace(/'/g, "\\'");
+        return `
+          <div onclick="openMatchDetail('${evt.leagueId || leagueId}', '${evt.id}', '${safeLeague}')" class="flex flex-col items-center gap-2 cursor-pointer flex-1">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-black tabular-nums ${pillClass}">${hScore} - ${aScore}</span>
+            <img src="${oppLogo}" class="w-7 h-7 object-contain" alt="">
+          </div>
+        `;
+      }).join('');
+
+      const formCard = document.createElement('div');
+      formCard.className = 'bg-[#131822] border border-white/[0.07] rounded-2xl p-4 mb-3';
+      formCard.innerHTML = `
+        <h4 class="text-xs font-extrabold text-white mb-3.5">5 pertandingan terakhir</h4>
+        <div class="flex items-center justify-between gap-2">${formStrip}</div>
       `;
-      container.appendChild(finSec);
-      renderMatchesCards('team-finished-grid', finished, true);
+      container.appendChild(formCard);
+    }
+
+    // 3. Daftar Pertandingan Mendatang (FotMob List)
+    if (upcoming.length > 0) {
+      const rows = upcoming.slice(0, 6).map(evt => {
+        const comp = evt.competitions?.[0];
+        const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
+        const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
+        const hName = home?.team?.shortDisplayName || home?.team?.displayName || 'Home';
+        const aName = away?.team?.shortDisplayName || away?.team?.displayName || 'Away';
+        const dObj = new Date(evt.date);
+        const dayStr = dObj.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
+        const timeStr = dObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
+        const safeLeague = String(evt.leagueName || 'Kompetisi').replace(/'/g, "\\'");
+        return `
+          <div onclick="openMatchDetail('${evt.leagueId || leagueId}', '${evt.id}', '${safeLeague}')" class="py-3 px-3 hover:bg-white/[0.03] transition cursor-pointer">
+            <div class="text-[10.5px] text-slate-400 font-medium mb-2">${dayStr}</div>
+            <div class="flex items-center justify-center gap-2.5">
+              <div class="flex items-center gap-2 flex-1 justify-end min-w-0">
+                <span class="text-xs font-bold text-slate-100 truncate">${hName}</span>
+                <img src="${getTeamLogo(home?.team)}" class="w-6 h-6 object-contain shrink-0" alt="">
+              </div>
+              <span class="text-xs font-extrabold text-slate-300 tabular-nums shrink-0 px-1">${timeStr}</span>
+              <div class="flex items-center gap-2 flex-1 justify-start min-w-0">
+                <img src="${getTeamLogo(away?.team)}" class="w-6 h-6 object-contain shrink-0" alt="">
+                <span class="text-xs font-bold text-slate-100 truncate">${aName}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const listCard = document.createElement('div');
+      listCard.className = 'bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden';
+      listCard.innerHTML = `
+        <div class="px-3.5 py-2.5 border-b border-white/[0.07]">
+          <h4 class="text-xs font-extrabold text-white">Jadwal mendatang</h4>
+        </div>
+        <div class="divide-y divide-white/[0.05]">${rows}</div>
+      `;
+      container.appendChild(listCard);
+    } else if (finished.length === 0) {
+      container.innerHTML = `
+        <div class="p-4 bg-[#131822] rounded-2xl text-xs text-slate-400 border border-white/[0.07] text-center">
+          Tidak ada data pertandingan untuk klub ini.
+        </div>
+      `;
     }
   } catch (err) {
     container.innerHTML = `
@@ -275,7 +359,8 @@ async function loadStyledSquadRosterUI(leagueId, teamId) {
     const coach = rawCoach ? {
       displayName: rawCoach.displayName || rawCoach.fullName || '-',
       nationality: rawCoach.citizenship || rawCoach.nationality || '',
-      flag: getCountryFlag(rawCoach.citizenship || rawCoach.nationality)
+      flag: getCountryFlag(rawCoach.citizenship || rawCoach.nationality),
+      age: rawCoach.age || ''
     } : null;
 
     let rawAthletes = data.athletes || [];
@@ -314,16 +399,17 @@ function formatPlayerData(p, posGroupStr = '') {
     category = 'Forward';
   }
 
-  const country = p.citizenship || p.birthPlace?.country || 'England';
+  const country = p.citizenship || p.birthPlace?.country || '';
   const isInjured = (p.injuries && p.injuries.length > 0) || false;
   const pName = p.fullName || p.displayName || 'Pemain';
 
   return {
     id: p.id || Math.floor(Math.random() * 90000),
     name: pName,
-    jersey: p.jersey ? String(p.jersey) : '-',
+    jersey: p.jersey ? String(p.jersey) : '',
     category,
     country,
+    age: p.age ? String(p.age) : '-',
     isInjured
   };
 }
@@ -331,44 +417,48 @@ function formatPlayerData(p, posGroupStr = '') {
 // Generate Fallback Squad Data if API Fails
 function generateFallbackSquadData() {
   return [
-    { id: 101, name: 'Senne Lammens', jersey: '1', category: 'Goalkeeper', country: 'Belgium', isInjured: false },
-    { id: 102, name: 'Karl Darlow', jersey: '12', category: 'Goalkeeper', country: 'Wales', isInjured: false },
-    { id: 201, name: 'Leny Yoro', jersey: '15', category: 'Defender', country: 'France', isInjured: false },
-    { id: 202, name: 'Lisandro Martínez', jersey: '6', category: 'Defender', country: 'Argentina', isInjured: false },
-    { id: 301, name: 'Kobbie Mainoo', jersey: '37', category: 'Midfielder', country: 'England', isInjured: false },
-    { id: 302, name: 'Bruno Fernandes', jersey: '8', category: 'Midfielder', country: 'Portugal', isInjured: false },
-    { id: 401, name: 'Matheus Cunha', jersey: '10', category: 'Forward', country: 'Brazil', isInjured: false }
+    { id: 101, name: 'Senne Lammens', jersey: '1', category: 'Goalkeeper', country: 'Belgium', age: '24', isInjured: false },
+    { id: 201, name: 'Leny Yoro', jersey: '15', category: 'Defender', country: 'France', age: '21', isInjured: false },
+    { id: 301, name: 'Bruno Fernandes', jersey: '8', category: 'Midfielder', country: 'Portugal', age: '32', isInjured: false },
+    { id: 401, name: 'Matheus Cunha', jersey: '10', category: 'Forward', country: 'Brazil', age: '27', isInjured: false }
   ];
 }
 
-// Render Squad UI Grouped by Position Categories (Modern FotMob Style)
+// Render Squad UI Grouped by Position Categories (FotMob Style)
 function renderExactScreenshotSquadUI(coach, players, container) {
   container.innerHTML = '';
 
   const coachName = coach ? coach.displayName : '-';
   const coachNation = coach && coach.nationality ? `${coach.flag || ''} ${coach.nationality}` : '-';
+  const coachAge = coach && coach.age ? coach.age : '-';
 
   const coachCard = document.createElement('div');
-  coachCard.className = 'bg-[#131822] border border-white/[0.07] rounded-2xl p-3 flex items-center gap-3 mb-3';
+  coachCard.className = 'bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden mb-3';
   coachCard.innerHTML = `
-    <div class="w-10 h-10 rounded-full bg-[#1a2130] shrink-0 border border-white/[0.08] flex items-center justify-center text-slate-300">
-      <i class="fa-solid fa-user-tie text-sm"></i>
+    <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.06]">
+      <span class="text-xs font-extrabold text-white">Pelatih</span>
+      <span class="text-[11px] font-semibold text-slate-400">Usia</span>
     </div>
-    <div class="min-w-0 flex-1">
-      <div class="text-xs font-extrabold text-white truncate">${coachName}</div>
-      <div class="text-[10.5px] text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
-        <span class="px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 text-[9px] font-bold uppercase tracking-wide">Pelatih</span>
-        <span class="truncate">${coachNation}</span>
+    <div class="flex items-center justify-between gap-2 px-3.5 py-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-full bg-[#1a2130] shrink-0 border border-white/[0.08] flex items-center justify-center text-slate-300">
+          <i class="fa-solid fa-user-tie text-sm"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-white truncate">${coachName}</div>
+          <div class="text-[11px] text-slate-400 truncate mt-0.5">${coachNation}</div>
+        </div>
       </div>
+      <span class="text-xs font-bold text-slate-300 tabular-nums shrink-0">${coachAge}</span>
     </div>
   `;
   container.appendChild(coachCard);
 
   const posCategories = [
-    { name: 'Goalkeeper', label: 'Kiper', color: 'text-amber-400', dot: 'bg-amber-400' },
-    { name: 'Defender', label: 'Bek', color: 'text-sky-400', dot: 'bg-sky-400' },
-    { name: 'Midfielder', label: 'Gelandang', color: 'text-emerald-400', dot: 'bg-emerald-400' },
-    { name: 'Forward', label: 'Penyerang', color: 'text-rose-400', dot: 'bg-rose-400' }
+    { name: 'Goalkeeper', label: 'Kiper' },
+    { name: 'Defender', label: 'Pemain Bertahan' },
+    { name: 'Midfielder', label: 'Gelandang' },
+    { name: 'Forward', label: 'Penyerang' }
   ];
 
   posCategories.forEach(cat => {
@@ -381,38 +471,37 @@ function renderExactScreenshotSquadUI(coach, players, container) {
     const rowsHtml = catPlayers.map(p => {
       const safeName = String(p.name || '').replace(/'/g, "\\'");
       return `
-        <div class="flex items-center justify-between gap-2 py-2.5 px-3 hover:bg-white/[0.03] transition">
-          <div class="flex items-center gap-2.5 min-w-0 flex-1">
-            <div class="w-10 h-10 rounded-full bg-[#1a2130] border border-white/[0.08] overflow-hidden shrink-0 flex items-center justify-center">
-              <img src="${PLAIN_PERSON_HEADSHOT}" loading="lazy"
-                class="w-full h-full object-cover object-top scale-110"
-                onload="loadMultiTierPlayerPhoto(this, '${p.id}', '${safeName}')"
-                onerror="handlePlayerImgError(this, '${safeName}')"
-                alt="${p.name}">
+        <div class="flex items-center justify-between gap-2 py-2.5 px-3.5 hover:bg-white/[0.03] transition">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="relative shrink-0">
+              <div class="w-10 h-10 rounded-full bg-[#1a2130] border border-white/[0.08] overflow-hidden flex items-center justify-center">
+                <img src="${PLAIN_PERSON_HEADSHOT}" loading="lazy"
+                  class="w-full h-full object-cover object-top scale-110"
+                  onload="loadMultiTierPlayerPhoto(this, '${p.id}', '${safeName}')"
+                  onerror="handlePlayerImgError(this, '${safeName}')"
+                  alt="${p.name}">
+              </div>
+              ${p.isInjured ? '<span class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white text-rose-600 text-[9px] font-black flex items-center justify-center border border-[#131822]" title="Cedera"><i class="fa-solid fa-plus"></i></span>' : ''}
             </div>
             <div class="min-w-0 flex-1">
-              <div class="text-xs font-bold text-slate-100 flex items-center gap-1.5 truncate">
-                <span class="truncate">${p.name}</span>
-                ${p.isInjured ? '<span class="px-1 py-0.2 rounded bg-rose-500/20 text-rose-400 text-[8.5px] font-black shrink-0" title="Cedera"><i class="fa-solid fa-plus"></i></span>' : ''}
+              <div class="text-xs font-bold text-slate-100 truncate">
+                ${p.jersey ? `<span class="text-slate-400 mr-1">${p.jersey}</span>` : ''}${p.name}
               </div>
-              <div class="text-[10.5px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
-                <span>${getCountryFlag(p.country)}</span>
-                <span class="truncate">${p.country}</span>
+              <div class="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1">
+                <span>${p.country ? getCountryFlag(p.country) : ''}</span>
+                <span class="truncate">${p.country || '-'}</span>
               </div>
             </div>
           </div>
-          <span class="min-w-[28px] text-center px-1.5 py-0.5 rounded-lg bg-[#0e121b] border border-white/[0.07] text-[10.5px] font-extrabold ${cat.color} tabular-nums shrink-0">${p.jersey}</span>
+          <span class="text-xs font-bold text-slate-300 tabular-nums shrink-0">${p.age}</span>
         </div>
       `;
     }).join('');
 
     posBlock.innerHTML = `
-      <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.07] bg-white/[0.02]">
-        <div class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full ${cat.dot}"></span>
-          <h3 class="text-xs font-extrabold text-white tracking-wide">${cat.label}</h3>
-        </div>
-        <span class="text-[10px] text-slate-400 font-semibold">${catPlayers.length} pemain</span>
+      <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.06]">
+        <h3 class="text-xs font-extrabold text-white">${cat.label}</h3>
+        <span class="text-[11px] font-semibold text-slate-400">Usia</span>
       </div>
       <div class="divide-y divide-white/[0.05]">${rowsHtml}</div>
     `;
