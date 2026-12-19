@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + CAPSULE TABS + AUTO-SYNC + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER + PLAYER DETAIL)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + CAPSULE TABS + AUTO-SYNC + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER + PLAYER DETAIL + MOMENTUM)
 
 let globalModalZIndex = 50;
 let modalCountdownTimer = null;
@@ -2456,7 +2456,19 @@ function renderModalCompleteData(data, leagueId) {
     ? buildMatchPredictionPanelHtml(header.id)
     : '';
 
-  document.getElementById('mcontent-summary').innerHTML = predictPanelHtml + eventsTimelineHtml;
+  document.getElementById('mcontent-summary').innerHTML =
+    predictPanelHtml +
+    `<div id="match-momentum-box"></div>` +
+    eventsTimelineHtml;
+
+  if (typeof window.renderMomentumChart === 'function') {
+    window.renderMomentumChart(data, 'match-momentum-box', {
+      homeId: home.team.id,
+      awayId: away.team.id,
+      homeName: home.team.shortDisplayName || home.team.displayName,
+      awayName: away.team.shortDisplayName || away.team.displayName
+    });
+  }
 
   // ROSTERS / LINEUP (FULL SCREEN + LAPANGAN vs DAFTAR TEKS + KLIK DETAIL PEMAIN)
   const rosters = data.rosters || [];
