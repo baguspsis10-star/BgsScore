@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + COMPACT UNIFORM TABS + INLINE IMPORTANT TAB FIX + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + CAPSULE TABS + AUTO-SYNC + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER)
 
 let globalModalZIndex = 50;
 let modalCountdownTimer = null;
@@ -78,14 +78,15 @@ function ensureModalMotionStyles() {
       gap: 4px !important;
       align-items: center !important;
     }
-    /* Ukuran tab lebih proporsional & matikan bug kapsul putih */
-    #detail-modal [id^="mtab-"] {
+    /* Ukuran tab lebih proporsional & bentuk KAPSUL */
+    #detail-modal [id^="mtab-"],
+    #detail-modal .bgs-mtab-bar button {
       position: relative !important;
       z-index: 2 !important;
       flex: 0 0 auto !important;
       min-width: 0 !important;
       height: 30px !important;
-      padding: 0 11px !important;
+      padding: 0 14px !important;
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
@@ -93,7 +94,7 @@ function ensureModalMotionStyles() {
       font-size: 11px !important;
       line-height: 1 !important;
       white-space: nowrap !important;
-      border-radius: 8px !important;
+      border-radius: 9999px !important;
       border: 1px solid transparent !important;
       background: transparent !important;
       background-image: none !important;
@@ -103,23 +104,28 @@ function ensureModalMotionStyles() {
       transition: color 0.18s ease, background-color 0.2s ease, border-color 0.2s ease !important;
     }
     #detail-modal [id^="mtab-"]::before,
-    #detail-modal [id^="mtab-"]::after {
+    #detail-modal [id^="mtab-"]::after,
+    #detail-modal .bgs-mtab-bar button::before,
+    #detail-modal .bgs-mtab-bar button::after {
       content: none !important;
       display: none !important;
     }
-    #detail-modal [id^="mtab-"] * {
+    #detail-modal [id^="mtab-"] *,
+    #detail-modal .bgs-mtab-bar button * {
       color: inherit !important;
       background: transparent !important;
       box-shadow: none !important;
     }
-    #detail-modal [id^="mtab-"].bgs-mtab-active {
+    #detail-modal [id^="mtab-"].bgs-mtab-active,
+    #detail-modal .bgs-mtab-bar button.bgs-mtab-active {
       color: #f8fafc !important;
       -webkit-text-fill-color: #f8fafc !important;
       font-weight: 800 !important;
-      background: rgba(255, 255, 255, 0.12) !important;
-      border-color: rgba(255, 255, 255, 0.2) !important;
+      background: rgba(255, 255, 255, 0.14) !important;
+      border-color: rgba(255, 255, 255, 0.25) !important;
     }
-    #detail-modal [id^="mtab-"].bgs-mtab-inactive {
+    #detail-modal [id^="mtab-"].bgs-mtab-inactive,
+    #detail-modal .bgs-mtab-bar button.bgs-mtab-inactive {
       color: #94a3b8 !important;
       -webkit-text-fill-color: #94a3b8 !important;
       font-weight: 600 !important;
@@ -1025,6 +1031,7 @@ function makeElementDraggable(el) {
 
 document.addEventListener('DOMContentLoaded', () => {
   ensureModalMotionStyles();
+  bindModalTabBarAutoSync();
   if (pinnedFloatMatches.length) renderFloatingMatchWidget();
 });
 
@@ -2708,24 +2715,15 @@ function renderModalCompleteData(data, leagueId) {
   document.getElementById('mcontent-lineup').innerHTML = lineupHtml;
 }
 
-// SWITCH TAB DETAIL PERTANDINGAN (FULLSCREEN ALL TABS + COMPACT UNIFORM + INLINE !IMPORTANT FIX)
-function switchModalTab(tabName) {
-  ensureModalMotionStyles();
-  const dataContainer = document.getElementById('modal-data-container');
-  if (dataContainer) {
-    dataContainer.classList.add('lineup-fullscreen-mode');
-  }
+// SWITCH TAB DETAIL PERTANDINGAN (CAPSULE + AUTO-SYNC FOR TIPS & ALL TABS)
+function applyTabCapsuleState(activeBtn) {
+  const tabBar = activeBtn?.parentElement || document.querySelector('#detail-modal .bgs-mtab-bar');
+  if (!tabBar) return;
+  tabBar.classList.add('bgs-mtab-bar');
 
-  const allTabBtns = document.querySelectorAll('#detail-modal [id^="mtab-"]');
-  const allTabContents = document.querySelectorAll('#detail-modal [id^="mcontent-"]');
-
-  if (allTabBtns.length && allTabBtns[0].parentElement) {
-    allTabBtns[0].parentElement.classList.add('bgs-mtab-bar');
-  }
-
+  const allTabBtns = tabBar.querySelectorAll('button, [id^="mtab-"]');
   allTabBtns.forEach(btn => {
-    const key = btn.id.replace('mtab-', '');
-    const isActive = key === tabName;
+    const isActive = btn === activeBtn;
 
     btn.classList.remove(
       'tab-pill-active', 'active', 'bg-white', 'text-black',
@@ -2734,15 +2732,17 @@ function switchModalTab(tabName) {
     );
     btn.classList.add(isActive ? 'bgs-mtab-active' : 'bgs-mtab-inactive');
 
-    // Paksa warna lewat inline !important agar tidak ditimpa CSS lama
+    btn.style.setProperty('border-radius', '9999px', 'important');
+    btn.style.setProperty('padding', '0 14px', 'important');
+    btn.style.setProperty('opacity', '1', 'important');
+    btn.style.setProperty('visibility', 'visible', 'important');
+
     if (isActive) {
       btn.style.setProperty('color', '#f8fafc', 'important');
       btn.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
-      btn.style.setProperty('background', 'rgba(255, 255, 255, 0.12)', 'important');
-      btn.style.setProperty('border', '1px solid rgba(255, 255, 255, 0.2)', 'important');
+      btn.style.setProperty('background', 'rgba(255, 255, 255, 0.14)', 'important');
+      btn.style.setProperty('border', '1px solid rgba(255, 255, 255, 0.25)', 'important');
       btn.style.setProperty('font-weight', '800', 'important');
-      btn.style.setProperty('opacity', '1', 'important');
-      btn.style.setProperty('visibility', 'visible', 'important');
       btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     } else {
       btn.style.setProperty('color', '#94a3b8', 'important');
@@ -2750,17 +2750,52 @@ function switchModalTab(tabName) {
       btn.style.setProperty('background', 'transparent', 'important');
       btn.style.setProperty('border', '1px solid transparent', 'important');
       btn.style.setProperty('font-weight', '600', 'important');
-      btn.style.setProperty('opacity', '1', 'important');
-      btn.style.setProperty('visibility', 'visible', 'important');
     }
 
-    // Pastikan ikon/span di dalam tombol ikut mewarisi warna
     btn.querySelectorAll('*').forEach(child => {
       child.style.setProperty('color', isActive ? '#f8fafc' : '#94a3b8', 'important');
       child.style.setProperty('-webkit-text-fill-color', isActive ? '#f8fafc' : '#94a3b8', 'important');
       child.style.setProperty('opacity', '1', 'important');
     });
   });
+}
+
+function bindModalTabBarAutoSync() {
+  const firstTab = document.querySelector('#detail-modal [id^="mtab-"]');
+  const tabBar = firstTab?.parentElement;
+  if (!tabBar || tabBar.dataset.bgsTabSyncBound === '1') return;
+
+  tabBar.classList.add('bgs-mtab-bar');
+  tabBar.dataset.bgsTabSyncBound = '1';
+
+  // Tangkap klik SEMUA tombol di bar tab (termasuk Tips yang punya handler sendiri)
+  tabBar.addEventListener('click', (e) => {
+    const clickedBtn = e.target.closest('button, [id^="mtab-"]');
+    if (!clickedBtn || !tabBar.contains(clickedBtn)) return;
+    requestAnimationFrame(() => applyTabCapsuleState(clickedBtn));
+  });
+}
+
+function switchModalTab(tabName) {
+  ensureModalMotionStyles();
+  bindModalTabBarAutoSync();
+
+  const dataContainer = document.getElementById('modal-data-container');
+  if (dataContainer) {
+    dataContainer.classList.add('lineup-fullscreen-mode');
+  }
+
+  const allTabBtns = document.querySelectorAll('#detail-modal .bgs-mtab-bar button, #detail-modal [id^="mtab-"]');
+  const allTabContents = document.querySelectorAll('#detail-modal [id^="mcontent-"]');
+
+  const targetBtn = Array.from(allTabBtns).find(btn => {
+    const key = (btn.id || '').replace('mtab-', '');
+    return key === tabName || btn.textContent.trim().toLowerCase() === String(tabName).toLowerCase();
+  });
+
+  if (targetBtn) {
+    applyTabCapsuleState(targetBtn);
+  }
 
   allTabContents.forEach(content => {
     const key = content.id.replace('mcontent-', '');
