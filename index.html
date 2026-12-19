@@ -407,6 +407,22 @@
     </div>
   </div>
 
+  <!-- MODAL: PLAYER DETAIL -->
+  <div id="player-detail-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-end sm:justify-center sm:items-center p-0 sm:p-4 hidden">
+    <div class="bg-[#0b0e14] border-0 sm:border border-white/[0.12] w-full max-w-md md:max-w-xl h-[90vh] sm:h-auto sm:max-h-[90vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden">
+      <div class="p-3.5 border-b border-white/[0.07] flex items-center justify-between shrink-0 bg-[#131822]">
+        <button onclick="closePlayerDetail()" class="text-emerald-400 hover:text-emerald-300 font-bold text-xs flex items-center gap-1.5 transition px-3 py-1.5 rounded-xl bg-white/[0.05] border border-white/[0.08] active:scale-95">
+          <i class="fa-solid fa-arrow-left"></i> Kembali
+        </button>
+        <span id="player-modal-title" class="text-xs font-extrabold text-white truncate max-w-[60%]">Detail Pemain</span>
+        <button onclick="closePlayerDetail()" class="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 flex items-center justify-center text-xs transition active:scale-95">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="player-modal-body" class="flex-1 overflow-y-auto p-3.5 space-y-3 no-scrollbar"></div>
+    </div>
+  </div>
+
   <!-- MODAL: SETTINGS -->
   <div id="settings-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 hidden">
     <div class="bg-[#0b0e14] border border-white/[0.12] w-full max-w-sm md:max-w-md rounded-3xl overflow-hidden space-y-3 p-4">
@@ -498,6 +514,7 @@
   <script src="js/analyzer.js?v=2"></script>
   <script src="js/modals.js?v=3"></script>
   <script src="js/tips.js?v=9"></script>
+  <script src="js/players.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
