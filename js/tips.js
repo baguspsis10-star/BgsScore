@@ -1,11 +1,65 @@
 // ============================================================
-// BGS SCOREHUB - REALISTIC MULTI-FACTOR TIPS MODULE v8
+// BGS SCOREHUB - REALISTIC MULTI-FACTOR TIPS MODULE v9 (LOCKED SNAPSHOT)
 // ============================================================
 
 (function () {
   const MAX_GOALS = 6;
+  const LOCKED_TIPS_KEY = 'bgs_locked_tips_v1';
   let currentTipsFilter = 'top';
   let currentTipsData = null;
+
+  // ---------- LOCKED SNAPSHOT STORAGE ----------
+  function readLockedTipsStore() {
+    try {
+      return JSON.parse(localStorage.getItem(LOCKED_TIPS_KEY) || '{}') || {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function getLockedTipSnapshot(eventId) {
+    if (!eventId) return null;
+    const store = readLockedTipsStore();
+    return store[String(eventId)] || null;
+  }
+
+  function saveLockedTipSnapshot(eventId, tipsData, matchState) {
+    if (!eventId || !tipsData) return;
+    try {
+      const store = readLockedTipsStore();
+      const key = String(eventId);
+      const existing = store[key];
+
+      // Jangan pernah menimpa snapshot yang sudah terkunci saat pre-match
+      if (existing && existing.lockedState === 'pre') return;
+      // Jangan menimpa snapshot live/post yang sudah ada (supaya tetap stabil)
+      if (existing && matchState !== 'pre') return;
+
+      store[key] = {
+        ...tipsData,
+        lockedState: matchState || 'pre',
+        lockedAt: Date.now()
+      };
+
+      // Batasi maksimal 150 laga terakhir agar localStorage tetap ringan
+      const keys = Object.keys(store);
+      if (keys.length > 150) {
+        keys
+          .sort((a, b) => (store[a]?.lockedAt || 0) - (store[b]?.lockedAt || 0))
+          .slice(0, keys.length - 150)
+          .forEach(k => delete store[k]);
+      }
+
+      localStorage.setItem(LOCKED_TIPS_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+
+  function getLockedStateLabel(lockedState) {
+    if (lockedState === 'pre') return 'Terkunci · Pre-match';
+    if (lockedState === 'in') return 'Terkunci · Live';
+    if (lockedState === 'post') return 'Terkunci · FT';
+    return '';
+  }
 
   // ---------- MATH HELPERS ----------
   function factorial(n) {
@@ -385,7 +439,6 @@
       }
 
       if (!isNaN(myScore) && !isNaN(oppScore)) {
-        // Redam skor ekstrem (> 3 gol) agar 1 laga melawan raksasa (mis. PSV 4-1) tidak mendistorsi model
         const dampMy = myScore > 3 ? 3 + (myScore - 3) * 0.35 : myScore;
         const dampOpp = oppScore > 3 ? 3 + (oppScore - 3) * 0.35 : oppScore;
         const w = Math.max(1.0, 1.6 - idx * 0.15);
@@ -424,14 +477,14 @@
     return { hAvg: hTotal / count, aAvg: aTotal / count, count };
   }
 
-  // ---------- 3. EXTRACT ODDS ASLI (API PICKCENTER -> DOM TAB ODDS) ----------
+  // ---------- 3. EXTRACT ODDS ASLI (API PICKCENTER -> OPENING ODDS CACHE -> DOM) ----------
   function mlToDecimal(ml) {
     const n = parseFloat(ml);
     if (isNaN(n) || n === 0) return NaN;
     return n < 0 ? 1 + (100 / (-n)) : 1 + (n / 100);
   }
 
-  function extractRealOdds(summary) {
+  function extractRealOdds(summary, eventId) {
     let o1 = NaN, oX = NaN, o2 = NaN, ou = NaN;
 
     // A. Dari ESPN summary.pickcenter
@@ -443,7 +496,20 @@
       oX = mlToDecimal(pc.drawOdds?.moneyLine);
     }
 
-    // B. Fallback: Sedot langsung dari DOM tab Odds (#mcontent-odds) yang sudah dirender aplikasi
+    // B. Gunakan OPENING odds tersimpan dari odds.js (bukan odds live yang sudah berubah)
+    if ((isNaN(o1) || isNaN(o2)) && eventId) {
+      try {
+        const hist = JSON.parse(localStorage.getItem('bgs_odds_history') || '{}');
+        const opening = hist[String(eventId)]?.opening;
+        if (opening) {
+          o1 = parseFloat(opening.home);
+          oX = parseFloat(opening.draw);
+          o2 = parseFloat(opening.away);
+        }
+      } catch (_) {}
+    }
+
+    // C. Fallback terakhir: DOM tab Odds (#mcontent-odds)
     if (isNaN(o1) || isNaN(o2)) {
       const oddsEl = document.getElementById('mcontent-odds');
       if (oddsEl) {
@@ -461,7 +527,6 @@
 
     if (isNaN(o1) || isNaN(o2)) return null;
 
-    // Hitung probabilitas no-vig (tanpa margin bandar)
     const inv1 = 1 / o1;
     const invX = (!isNaN(oX) && oX > 1.01) ? 1 / oX : 0.25;
     const inv2 = 1 / o2;
@@ -470,7 +535,6 @@
     const pX = invX / sum;
     const p2 = inv2 / sum;
 
-    // Total gol referensi dari pickcenter atau default liga (2.60)
     const baseTotal = (!isNaN(ou) && ou > 1.2 && ou < 5.0) ? ou : 2.60;
     const shareH = clamp((p1 + 0.5 * pX), 0.18, 0.82);
 
@@ -594,6 +658,16 @@
     return extractScoreFromHeaderDOM();
   }
 
+  function resolveMatchState(summary, ctx) {
+    const st = summary?.header?.competitions?.[0]?.status?.type;
+    if (st?.state === 'pre' || st?.state === 'in' || st?.state === 'post') {
+      return st.state;
+    }
+    if (ctx.matchState) return ctx.matchState;
+    if (ctx.isFinished) return 'post';
+    return 'pre';
+  }
+
   async function fetchMatchSummary(leagueId, eventId) {
     if (!eventId) return null;
     const lId = leagueId || 'eng.1';
@@ -606,7 +680,7 @@
     }
   }
 
-  async function fetchTeamGoalStats(leagueId, teamId) {
+  async function fetchTeamGoalStats(leagueId, teamId, excludeEventId) {
     if (!teamId) return null;
     const tryLeagues = Array.from(new Set([
       leagueId,
@@ -622,6 +696,7 @@
         const data = await res.json();
         const finished = (data.events || [])
           .filter(e => {
+            if (excludeEventId && String(e.id) === String(excludeEventId)) return false;
             const st = e.status?.type || e.competitions?.[0]?.status?.type;
             return (st?.completed === true || st?.state === 'post') && e.competitions?.[0]?.competitors?.length === 2;
           })
@@ -696,8 +771,12 @@
     const hKey = normalizeText(homeName);
     const aKey = normalizeText(awayName);
 
+    const openModalId = (typeof currentOpenModal !== 'undefined' && currentOpenModal?.eventId)
+      ? String(currentOpenModal.eventId)
+      : '';
+
     if (typeof cachedEvents !== 'undefined' && Array.isArray(cachedEvents)) {
-      const activeId = window.currentEventId || window.activeEventId || '';
+      const activeId = openModalId || window.currentEventId || window.activeEventId || '';
       let found = activeId ? cachedEvents.find(e => String(e.id) === String(activeId)) : null;
 
       if (!found) {
@@ -727,12 +806,13 @@
         const isFinished = st?.completed === true || st?.state === 'post';
 
         return {
-          eventId: found.id || '',
+          eventId: found.id || openModalId || '',
           leagueId: found.leagueId || found.league?.slug || 'eng.1',
           homeId: h?.team?.id || '',
           awayId: a?.team?.id || '',
           homeName: h?.team?.shortDisplayName || h?.team?.displayName || homeName,
           awayName: a?.team?.shortDisplayName || a?.team?.displayName || awayName,
+          matchState: st?.state || (isFinished ? 'post' : 'pre'),
           isFinished,
           homeScore: parseScore(h?.score),
           awayScore: parseScore(a?.score)
@@ -742,12 +822,13 @@
 
     const domScore = extractScoreFromHeaderDOM();
     return {
-      eventId: window.currentEventId || '',
-      leagueId: window.currentLeagueId || 'eng.1',
+      eventId: openModalId || window.currentEventId || '',
+      leagueId: (typeof currentOpenModal !== 'undefined' && currentOpenModal?.leagueId) || window.currentLeagueId || 'eng.1',
       homeId: '',
       awayId: '',
       homeName,
       awayName,
+      matchState: domScore.isFinished ? 'post' : '',
       isFinished: domScore.isFinished,
       homeScore: domScore.homeScore,
       awayScore: domScore.awayScore
@@ -830,25 +911,29 @@
     const d = currentTipsData;
     const bp = d.bestPick;
     const bpRisk = getRiskMeta(bp.prob);
+    const lockBadge = getLockedStateLabel(d.lockedState);
 
     const bestPickCard = `
       <div class="bg-[#11151d] border border-white/[0.08] rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Rekomendasi Utama</span>
-            <span class="w-1 h-1 rounded-full bg-slate-600"></span>
-            <span class="text-[10px] font-medium text-slate-500">${bp.market}</span>
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">Rekomendasi Utama</span>
+            <span class="w-1 h-1 rounded-full bg-slate-600 shrink-0"></span>
+            <span class="text-[10px] font-medium text-slate-500 truncate">${bp.market}</span>
           </div>
-          ${d.bestPickStatus ? renderResultBadge(d.bestPickStatus) : `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full border ${bpRisk.cls}">${bpRisk.label}</span>`}
+          ${d.bestPickStatus ? renderResultBadge(d.bestPickStatus) : `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 ${bpRisk.cls}">${bpRisk.label}</span>`}
         </div>
 
         <div class="flex items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="text-[16px] font-bold text-white tracking-tight leading-snug">${bp.pick}</div>
-            ${d.finalResult?.isFinished
-              ? `<div class="text-[11px] text-slate-400 mt-0.5">Skor akhir <span class="text-slate-100 font-semibold tabular-nums">${d.finalResult.homeScore} – ${d.finalResult.awayScore}</span></div>`
-              : `<div class="text-[11px] text-slate-500 mt-0.5">Fair odds gabungan multi-faktor</div>`
-            }
+            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+              ${d.finalResult?.isFinished
+                ? `<span class="text-[11px] text-slate-400">Skor akhir <span class="text-slate-100 font-semibold tabular-nums">${d.finalResult.homeScore} – ${d.finalResult.awayScore}</span></span>`
+                : `<span class="text-[11px] text-slate-500">Fair odds gabungan multi-faktor</span>`
+              }
+              ${lockBadge ? `<span class="text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-slate-400">${lockBadge}</span>` : ''}
+            </div>
           </div>
           <div class="text-right shrink-0 tabular-nums">
             <div class="text-[18px] font-bold text-white leading-none">${toFairOdds(bp.prob)}</div>
@@ -1010,7 +1095,7 @@
 
     container.innerHTML = bestPickCard + headerCard + renderFilterPills() + bodyHtml + `
       <p class="text-[10px] text-slate-500 text-center pt-1 pb-2">
-        Model multi-faktor (Form 5L, Klasemen, Odds & H2H) · Bukan jaminan hasil.
+        Model multi-faktor (Form 5L, Klasemen, Odds & H2H) · Prediksi terkunci otomatis agar konsisten.
       </p>
     `;
   }
@@ -1026,6 +1111,30 @@
     if (!container) return;
 
     container.classList.remove('hidden');
+
+    const ctx = getActiveMatchContext();
+
+    // 1. Jika snapshot sudah terkunci di localStorage, langsung pakai (tidak hitung ulang!)
+    const locked = getLockedTipSnapshot(ctx.eventId);
+    if (locked) {
+      const domScore = extractScoreFromHeaderDOM();
+      const finalResult = (ctx.isFinished && !isNaN(ctx.homeScore) && !isNaN(ctx.awayScore))
+        ? { isFinished: true, homeScore: ctx.homeScore, awayScore: ctx.awayScore }
+        : (domScore.isFinished ? domScore : locked.finalResult);
+
+      const bestPickStatus = (finalResult && finalResult.isFinished)
+        ? evaluatePick(locked.bestPick, finalResult.homeScore, finalResult.awayScore)
+        : null;
+
+      currentTipsData = {
+        ...locked,
+        finalResult,
+        bestPickStatus
+      };
+      renderTipsContent();
+      return;
+    }
+
     container.innerHTML = `
       <div class="flex flex-col items-center justify-center py-12 text-slate-500 gap-2">
         <i class="fa-solid fa-circle-notch fa-spin text-lg text-slate-300"></i>
@@ -1034,12 +1143,12 @@
     `;
 
     try {
-      const ctx = getActiveMatchContext();
       const [summary, standingInfo] = await Promise.all([
         fetchMatchSummary(ctx.leagueId, ctx.eventId),
         fetchStandingsData(ctx.leagueId, ctx.homeId, ctx.awayId, ctx.homeName, ctx.awayName)
       ]);
       const finalResult = extractFinalScore(summary, ctx);
+      const matchState = resolveMatchState(summary, ctx);
 
       let hStats = null, aStats = null;
       if (Array.isArray(summary?.lastFiveGames) && summary.lastFiveGames.length >= 2) {
@@ -1051,15 +1160,15 @@
 
       if (!hStats || !aStats) {
         const [sh, sa] = await Promise.all([
-          hStats ? Promise.resolve(hStats) : fetchTeamGoalStats(ctx.leagueId, ctx.homeId),
-          aStats ? Promise.resolve(aStats) : fetchTeamGoalStats(ctx.leagueId, ctx.awayId)
+          hStats ? Promise.resolve(hStats) : fetchTeamGoalStats(ctx.leagueId, ctx.homeId, ctx.eventId),
+          aStats ? Promise.resolve(aStats) : fetchTeamGoalStats(ctx.leagueId, ctx.awayId, ctx.eventId)
         ]);
         hStats = sh;
         aStats = sa;
       }
 
       const h2h = extractH2HGoals(summary, ctx.homeId, ctx.awayId);
-      const oddsInfo = extractRealOdds(summary);
+      const oddsInfo = extractRealOdds(summary, ctx.eventId);
 
       // Gabungkan sinyal secara proporsional (normalized weighted average)
       const signals = [];
@@ -1118,7 +1227,14 @@
       const lambdaA = clamp(signals.reduce((s, x) => s + x.a * x.w, 0) / totalWeight, 0.25, 3.5);
       const sampleInfo = labels.join(' · ');
 
-      currentTipsData = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats, standingInfo, oddsInfo);
+      const calculated = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats, standingInfo, oddsInfo);
+      currentTipsData = {
+        ...calculated,
+        lockedState: matchState
+      };
+
+      // Simpan snapshot supaya tips tetap konsisten saat live & FT
+      saveLockedTipSnapshot(ctx.eventId, calculated, matchState);
       renderTipsContent();
     } catch (err) {
       container.innerHTML = `
@@ -1132,37 +1248,23 @@
 
   const originalSwitch = window.switchModalTab;
   window.switchModalTab = function (tabName) {
-    const allTabs = ['summary', 'stats', 'lineup', 'odds', 'tips', 'standings', 'h2h'];
-
-    if (typeof originalSwitch === 'function' && tabName !== 'tips') {
+    if (typeof originalSwitch === 'function') {
       originalSwitch(tabName);
     }
 
-    allTabs.forEach(t => {
-      const btn = document.getElementById(`mtab-${t}`);
-      const content = document.getElementById(`mcontent-${t}`);
-      if (!btn || !content) return;
-
-      btn.classList.remove('hidden');
-
-      if (t === tabName) {
-        btn.className = 'flex-1 py-2 px-3 text-[11px] font-extrabold tab-pill-active rounded-xl transition-all duration-200 whitespace-nowrap';
-        content.classList.remove('hidden');
-      } else if (tabName === 'tips') {
-        btn.className = 'flex-1 py-2 px-3 text-[11px] font-semibold tab-pill-inactive rounded-xl transition-all duration-200 whitespace-nowrap';
-        content.classList.add('hidden');
-      }
-    });
+    const tipsBtn = document.getElementById('mtab-tips');
+    const tipsContent = document.getElementById('mcontent-tips');
 
     if (tabName === 'tips') {
-      window.loadMatchTipsTab();
-    } else {
-      const tipsContent = document.getElementById('mcontent-tips');
-      const tipsBtn = document.getElementById('mtab-tips');
-      if (tipsContent) tipsContent.classList.add('hidden');
-      if (tipsBtn) {
-        tipsBtn.className = 'flex-1 py-2 px-3 text-[11px] font-semibold tab-pill-inactive rounded-xl transition-all duration-200 whitespace-nowrap';
+      if (tipsContent) {
+        tipsContent.classList.remove('hidden');
       }
+      if (tipsBtn && typeof applyTabCapsuleState === 'function') {
+        applyTabCapsuleState(tipsBtn);
+      }
+      window.loadMatchTipsTab();
+    } else if (tipsContent) {
+      tipsContent.classList.add('hidden');
     }
   };
 })();
