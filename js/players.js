@@ -1,5 +1,5 @@
 // ==========================================
-// PLAYER DETAIL MODULE (OBSIDIAN STYLE - FIXED)
+// PLAYER DETAIL MODULE (OBSIDIAN STYLE - MODERN STATS & GAMELOG)
 // ==========================================
 
 const FAVORITE_PLAYERS_KEY = 'bgs_favorite_players';
@@ -97,12 +97,12 @@ function formatBirthDateIndo(rawDate) {
   }
 }
 
-function formatShortDateIndo(rawDate) {
+function formatFullShortDateIndo(rawDate) {
   if (!rawDate) return '-';
   try {
     const d = new Date(rawDate);
     if (isNaN(d.getTime())) return '-';
-    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
   } catch (e) {
     return '-';
   }
@@ -182,6 +182,250 @@ function buildPlayerStatTile(label, value, valueClass = 'text-white') {
   `;
 }
 
+function buildStatProgressRow(label, valueDisplay, pct = 0, barClass = 'bg-emerald-400', valueClass = 'text-white') {
+  const safePct = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+  return `
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between text-xs">
+        <span class="text-slate-300 font-medium">${label}</span>
+        <span class="font-extrabold tabular-nums ${valueClass}">${valueDisplay}</span>
+      </div>
+      <div class="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+        <div class="h-full rounded-full transition-all duration-500 ${barClass}" style="width: ${safePct}%"></div>
+      </div>
+    </div>
+  `;
+}
+
+function buildModernStatsPaneHtml(seasonStats, statsFromGamelog) {
+  const hasSeasonStats = Object.values(seasonStats).some(v => v !== null && v !== undefined && v !== '');
+  if (!hasSeasonStats) {
+    return `
+      <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-8 text-center space-y-1.5">
+        <i class="fa-solid fa-chart-simple text-2xl text-slate-600 block mb-1"></i>
+        <div class="text-xs font-bold text-slate-200">Statistik Belum Tersedia</div>
+        <p class="text-[11px] text-slate-400">Data musim belum dirilis untuk pemain atau kompetisi ini.</p>
+      </div>
+    `;
+  }
+
+  const apps = seasonStats.apps !== null ? Number(seasonStats.apps) || 0 : null;
+  const goals = seasonStats.goals !== null ? Number(seasonStats.goals) || 0 : null;
+  const assists = seasonStats.assists !== null ? Number(seasonStats.assists) || 0 : null;
+  const minutes = seasonStats.minutes !== null ? seasonStats.minutes : null;
+  const shots = seasonStats.shots !== null ? Number(seasonStats.shots) || 0 : null;
+  const sot = seasonStats.shotsOnTarget !== null ? Number(seasonStats.shotsOnTarget) || 0 : null;
+  const yellows = seasonStats.yellows !== null ? Number(seasonStats.yellows) || 0 : 0;
+  const reds = seasonStats.reds !== null ? Number(seasonStats.reds) || 0 : 0;
+  const saves = seasonStats.saves !== null ? Number(seasonStats.saves) || 0 : null;
+  const cleanSheets = seasonStats.cleanSheets !== null ? Number(seasonStats.cleanSheets) || 0 : null;
+
+  const passPctRaw = seasonStats.passPct !== null ? parseFloat(String(seasonStats.passPct).replace('%', '')) : null;
+  const passPctDisplay = passPctRaw !== null && Number.isFinite(passPctRaw) ? `${Math.round(passPctRaw)}%` : null;
+
+  const shotAccPct = shots !== null && shots > 0 && sot !== null ? Math.round((sot / shots) * 100) : null;
+  const goalContributions = (goals || 0) + (assists || 0);
+  const perMatchPct = (val) => (apps && apps > 0 && val !== null) ? Math.min(100, Math.round((val / apps) * 100)) : 0;
+
+  const heroCardHtml = `
+    <div class="bg-gradient-to-br from-[#172030] via-[#121824] to-[#101520] border border-white/[0.08] rounded-2xl p-4 space-y-3 shadow-[0_8px_24px_rgba(0,0,0,0.28)]">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-1.5 h-4 rounded-full bg-emerald-400"></span>
+          <h4 class="text-xs font-extrabold uppercase tracking-wide text-white">Ringkasan Musim</h4>
+        </div>
+        ${statsFromGamelog ? `<span class="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-[9.5px] font-semibold text-slate-400">Dari log laga</span>` : ''}
+      </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        <div class="bg-[#0e131d]/90 border border-white/[0.06] rounded-xl py-3 px-2 text-center">
+          <div class="text-xl font-black text-white tabular-nums leading-none">${apps !== null ? apps : '-'}</div>
+          <div class="text-[10px] text-slate-400 font-semibold mt-1.5">Laga</div>
+        </div>
+        <div class="bg-emerald-500/[0.08] border border-emerald-500/20 rounded-xl py-3 px-2 text-center">
+          <div class="text-xl font-black text-emerald-400 tabular-nums leading-none">${goals !== null ? goals : '-'}</div>
+          <div class="text-[10px] text-emerald-200/80 font-semibold mt-1.5">Gol</div>
+        </div>
+        <div class="bg-sky-500/[0.08] border border-sky-500/20 rounded-xl py-3 px-2 text-center">
+          <div class="text-xl font-black text-sky-400 tabular-nums leading-none">${assists !== null ? assists : '-'}</div>
+          <div class="text-[10px] text-sky-200/80 font-semibold mt-1.5">Assist</div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06] text-slate-400">
+        <span class="flex items-center gap-1.5">
+          <i class="fa-solid fa-bolt text-emerald-400 text-[10px]"></i>
+          Kontribusi Gol (G+A): <strong class="text-white tabular-nums">${goalContributions}</strong>
+        </span>
+        ${minutes !== null ? `
+        <span class="flex items-center gap-1.5 tabular-nums">
+          <i class="fa-regular fa-clock text-slate-500 text-[10px]"></i>
+          <strong class="text-slate-200">${minutes}'</strong>
+        </span>` : ''}
+      </div>
+    </div>
+  `;
+
+  const perfRows = [];
+  if (shots !== null) {
+    perfRows.push(buildStatProgressRow('Total Tembakan', shots, Math.min(100, shots * 10), 'bg-slate-200', 'text-white'));
+  }
+  if (sot !== null) {
+    perfRows.push(buildStatProgressRow('Tepat Sasaran', sot, shots && shots > 0 ? (sot / shots) * 100 : perMatchPct(sot), 'bg-teal-400', 'text-teal-300'));
+  }
+  if (shotAccPct !== null) {
+    perfRows.push(buildStatProgressRow('Akurasi Tembakan', `${shotAccPct}%`, shotAccPct, 'bg-emerald-400', 'text-emerald-300'));
+  }
+  if (passPctDisplay !== null) {
+    perfRows.push(buildStatProgressRow('Akurasi Operan', passPctDisplay, passPctRaw, 'bg-indigo-400', 'text-indigo-300'));
+  }
+  if (saves !== null) {
+    perfRows.push(buildStatProgressRow('Penyelamatan', saves, Math.min(100, saves * 5), 'bg-cyan-400', 'text-cyan-300'));
+  }
+  if (cleanSheets !== null) {
+    perfRows.push(buildStatProgressRow('Clean Sheet', cleanSheets, perMatchPct(cleanSheets), 'bg-emerald-400', 'text-emerald-300'));
+  }
+
+  const perfCardHtml = perfRows.length > 0 ? `
+    <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-4 space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h4 class="text-xs font-extrabold uppercase tracking-wide text-white">${saves !== null ? 'Performa Kiper' : 'Serangan & Distribusi'}</h4>
+        <i class="fa-solid ${saves !== null ? 'fa-hands' : 'fa-crosshairs'} text-xs text-slate-500"></i>
+      </div>
+      <div class="space-y-3">
+        ${perfRows.join('')}
+      </div>
+    </div>
+  ` : '';
+
+  const disciplineCardHtml = `
+    <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-4 space-y-3">
+      <h4 class="text-xs font-extrabold uppercase tracking-wide text-white">Disiplin</h4>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="bg-amber-500/[0.07] border border-amber-400/20 rounded-xl px-3 py-2.5 flex items-center justify-between">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-3 h-4 rounded-[2px] bg-amber-400 shadow-sm shrink-0"></span>
+            <span class="text-[11px] font-semibold text-slate-200 truncate">Kuning</span>
+          </div>
+          <span class="text-base font-black text-amber-400 tabular-nums">${yellows}</span>
+        </div>
+        <div class="bg-rose-500/[0.07] border border-rose-500/20 rounded-xl px-3 py-2.5 flex items-center justify-between">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-3 h-4 rounded-[2px] bg-rose-500 shadow-sm shrink-0"></span>
+            <span class="text-[11px] font-semibold text-slate-200 truncate">Merah</span>
+          </div>
+          <span class="text-base font-black text-rose-400 tabular-nums">${reds}</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  return `${heroCardHtml}${perfCardHtml}${disciplineCardHtml}`;
+}
+
+function buildModernGamelogPaneHtml(gamelogRows, clubName, clubLogo) {
+  if (!gamelogRows || gamelogRows.length === 0) {
+    return `
+      <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-8 text-center space-y-1.5">
+        <i class="fa-regular fa-calendar-xmark text-2xl text-slate-600 block mb-1"></i>
+        <div class="text-xs font-bold text-slate-200">Riwayat Belum Tersedia</div>
+        <p class="text-[11px] text-slate-400">Laga terakhir belum tersedia di server ESPN untuk pemain ini.</p>
+      </div>
+    `;
+  }
+
+  const headerClubHtml = clubName ? `
+    <div class="px-4 py-3 bg-[#171f2e]/80 border-b border-white/[0.06] flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        ${clubLogo
+          ? `<img src="${clubLogo}" class="w-5 h-5 object-contain shrink-0" alt="${clubName}">`
+          : `<div class="w-5 h-5 rounded-full bg-white/[0.08] flex items-center justify-center shrink-0"><i class="fa-solid fa-shield text-[10px] text-slate-400"></i></div>`}
+        <span class="text-xs font-extrabold text-white truncate">${clubName}</span>
+      </div>
+      <span class="text-[10px] font-semibold text-slate-400 shrink-0">${gamelogRows.length} Laga</span>
+    </div>
+  ` : '';
+
+  const rowsHtml = gamelogRows.map(r => {
+    const resMap = {
+      W: { letter: 'M', cls: 'bg-emerald-500 text-[#07130e]' },
+      L: { letter: 'K', cls: 'bg-rose-500 text-white' },
+      D: { letter: 'S', cls: 'bg-slate-500/80 text-white' }
+    };
+    const resMeta = resMap[r.result] || resMap.D;
+    const scoreDisplay = String(r.score || '-').replace('-', ' - ');
+
+    const badges = [];
+    if (r.goals > 0) {
+      badges.push(`<span class="inline-flex items-center gap-0.5 text-emerald-400 font-bold text-[10px]"><i class="fa-solid fa-futbol"></i>${r.goals > 1 ? r.goals : ''}</span>`);
+    }
+    if (r.assists > 0) {
+      badges.push(`<span class="inline-flex items-center gap-0.5 text-sky-400 font-bold text-[10px]"><i class="fa-solid fa-shoe-prints"></i>${r.assists > 1 ? r.assists : ''}</span>`);
+    }
+    if (r.yellows > 0) {
+      badges.push(`<span class="w-2.5 h-3.5 rounded-[2px] bg-amber-400 inline-block shadow-sm"></span>`);
+    }
+    if (r.reds > 0) {
+      badges.push(`<span class="w-2.5 h-3.5 rounded-[2px] bg-rose-500 inline-block shadow-sm"></span>`);
+    }
+
+    const numericMin = r.minutes !== null ? parseInt(r.minutes, 10) : NaN;
+    const hasActivity = r.goals > 0 || r.assists > 0 || r.yellows > 0 || r.reds > 0 || r.shots > 0 || r.saves > 0;
+    const isBench = !hasActivity && (r.minutes === null || numericMin === 0 || Number.isNaN(numericMin));
+
+    const rightStatusHtml = (!Number.isNaN(numericMin) && numericMin > 0)
+      ? `<span class="px-2 py-0.5 rounded-lg bg-[#1d2535] border border-white/[0.1] text-[10.5px] font-extrabold text-slate-100 tabular-nums">${numericMin}'</span>`
+      : isBench
+      ? `<span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+           <span>Bangku</span>
+           <span class="w-6 h-6 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center">
+             <i class="fa-solid fa-chair text-[10px] text-slate-300"></i>
+           </span>
+         </span>`
+      : '';
+
+    return `
+      <div class="px-4 py-3 space-y-2 hover:bg-white/[0.025] transition-colors">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-medium text-slate-400">${formatFullShortDateIndo(r.date)}</span>
+          ${r.league ? `<span class="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[9px] font-bold uppercase tracking-wider text-slate-300 truncate max-w-[175px]">${r.league}</span>` : ''}
+        </div>
+
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            ${r.opponentLogo
+              ? `<img src="${r.opponentLogo}" loading="lazy" class="w-7 h-7 object-contain shrink-0" alt="${r.opponent}">`
+              : `<div class="w-7 h-7 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center shrink-0">
+                   <i class="fa-solid fa-shield-halved text-[11px] text-slate-400"></i>
+                 </div>`}
+            <div class="min-w-0">
+              <div class="text-[12.5px] font-bold text-slate-100 truncate">${r.opponent}</div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="w-4 h-4 rounded-[4px] ${resMeta.cls} text-[9.5px] font-black flex items-center justify-center leading-none shrink-0">${resMeta.letter}</span>
+                <span class="text-[11px] font-semibold text-slate-300 tabular-nums">${scoreDisplay}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            ${badges.length ? `<div class="flex items-center gap-1.5">${badges.join('')}</div>` : ''}
+            ${rightStatusHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="bg-[#121824] border border-white/[0.07] rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.28)]">
+      ${headerClubHtml}
+      <div class="divide-y divide-white/[0.05]">
+        ${rowsHtml}
+      </div>
+    </div>
+  `;
+}
+
 function extractEspnSeasonStats(payload) {
   const result = {
     apps: null, minutes: null, goals: null, assists: null,
@@ -245,7 +489,6 @@ function parseMatchResultBadge(scoreText, gameResultText) {
   const gr = String(gameResultText || '').trim().toUpperCase();
   const sc = String(scoreText || '').trim();
 
-  // Jika skor seri (misal: "1-1", "0-0") selalu beri status D (Draw/Seri)
   const scoreMatch = sc.match(/^(\d+)\s*[-:]\s*(\d+)$/);
   if (scoreMatch && parseInt(scoreMatch[1], 10) === parseInt(scoreMatch[2], 10)) {
     return 'D';
@@ -262,7 +505,6 @@ function parseEspnGamelogData(gamelogJson) {
   const labelNames = Array.isArray(gamelogJson?.names) ? gamelogJson.names : [];
   const allRows = [];
 
-  // Gunakan pencocokan EKSAK agar "foulsSuffered" tidak terbaca sebagai "redCards"
   const getExactIdx = (...names) =>
     labelNames.findIndex(n => names.includes(String(n || '').toLowerCase().trim()));
 
@@ -276,6 +518,7 @@ function parseEspnGamelogData(gamelogJson) {
   const idxSaves = getExactIdx('saves', 'sv');
 
   for (const st of seasonTypes) {
+    const fallbackLeague = st?.displayName || '';
     const cats = st?.categories || [];
     for (const cat of cats) {
       const evs = cat?.events || [];
@@ -291,7 +534,9 @@ function parseEspnGamelogData(gamelogJson) {
 
         allRows.push({
           date: meta.gameDate || '',
+          league: meta.leagueName || meta.leagueAbbreviation || meta.seasonType?.name || fallbackLeague,
           opponent: meta.opponent?.shortDisplayName || meta.opponent?.displayName || 'Lawan',
+          opponentLogo: meta.opponent?.logo || meta.opponent?.logos?.[0]?.href || '',
           score,
           result: parseMatchResultBadge(score, meta.gameResult),
           minutes: minVal,
@@ -309,7 +554,6 @@ function parseEspnGamelogData(gamelogJson) {
 
   allRows.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
-  // Hitung ringkasan statistik dari gamelog sebagai fallback jika stats bio kosong
   const aggregated = allRows.length > 0 ? {
     apps: allRows.length,
     minutes: allRows.some(r => r.minutes !== null) ? allRows.reduce((s, r) => s + (parseInt(r.minutes, 10) || 0), 0) : null,
@@ -325,7 +569,7 @@ function parseEspnGamelogData(gamelogJson) {
   } : null;
 
   return {
-    recent5: allRows.slice(0, 5),
+    recent5: allRows.slice(0, 6),
     aggregated
   };
 }
@@ -407,7 +651,6 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
 
   if (titleEl) titleEl.innerText = fullName;
 
-  // Performa di pertandingan aktif (dari modal Lineup)
   const me = playerInfo.matchEvents || null;
   let matchEventsHtml = '';
   if (me && (me.goals || me.penGoals || me.penMiss || me.assists || me.yellows || me.reds)) {
@@ -427,7 +670,6 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
     `;
   }
 
-  // Kartu Klub Bisa Diklik
   const clubCardHtml = clubName ? `
     <div ${clubId ? `onclick="openTeamFromPlayerModal('${activeLeagueId}', '${clubId}', '${safeClubName}')"` : ''}
       class="bg-[#121824] border border-white/[0.07] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 ${clubId ? 'cursor-pointer hover:bg-white/[0.04] transition' : ''}">
@@ -444,79 +686,8 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
     </div>
   ` : '';
 
-  // Tab Statistik Musim
-  const hasSeasonStats = Object.values(seasonStats).some(v => v !== null && v !== undefined && v !== '');
-  const passPctDisplay = seasonStats.passPct !== null
-    ? (String(seasonStats.passPct).includes('%') ? seasonStats.passPct : `${seasonStats.passPct}%`)
-    : null;
-
-  const statsPaneHtml = hasSeasonStats ? `
-    <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-4 space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <h4 class="text-xs font-extrabold uppercase tracking-wide text-white">Statistik Musim</h4>
-        ${statsFromGamelog ? `<span class="text-[9.5px] text-slate-400 font-semibold">Dari log laga</span>` : ''}
-      </div>
-      <div class="grid grid-cols-3 gap-2">
-        ${seasonStats.apps !== null ? buildPlayerStatTile('Penampilan', seasonStats.apps) : ''}
-        ${seasonStats.minutes !== null ? buildPlayerStatTile('Menit', seasonStats.minutes) : ''}
-        ${seasonStats.goals !== null ? buildPlayerStatTile('Gol', seasonStats.goals, 'text-emerald-400') : ''}
-        ${seasonStats.assists !== null ? buildPlayerStatTile('Assist', seasonStats.assists, 'text-sky-400') : ''}
-        ${seasonStats.shots !== null ? buildPlayerStatTile('Tembakan', seasonStats.shots) : ''}
-        ${seasonStats.shotsOnTarget !== null ? buildPlayerStatTile('Tepat Sasaran', seasonStats.shotsOnTarget, 'text-teal-400') : ''}
-        ${passPctDisplay !== null ? buildPlayerStatTile('Operan %', passPctDisplay, 'text-indigo-300') : ''}
-        ${seasonStats.saves !== null ? buildPlayerStatTile('Penyelamatan', seasonStats.saves, 'text-teal-400') : ''}
-        ${seasonStats.cleanSheets !== null ? buildPlayerStatTile('Clean Sheet', seasonStats.cleanSheets, 'text-emerald-400') : ''}
-        ${seasonStats.yellows !== null ? buildPlayerStatTile('Kartu Kuning', seasonStats.yellows, 'text-amber-400') : ''}
-        ${seasonStats.reds !== null ? buildPlayerStatTile('Kartu Merah', seasonStats.reds, 'text-rose-400') : ''}
-      </div>
-    </div>
-  ` : `
-    <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-6 text-center text-slate-400 text-xs">
-      Statistik musim belum tersedia untuk pemain atau kompetisi ini.
-    </div>
-  `;
-
-  // Tab 5 Pertandingan Terakhir
-  const gamelogPaneHtml = gamelogRows.length > 0 ? `
-    <div class="bg-[#121824] border border-white/[0.07] rounded-2xl overflow-hidden">
-      <div class="px-4 py-2.5 border-b border-white/[0.06] flex items-center justify-between">
-        <h4 class="text-xs font-extrabold uppercase tracking-wide text-white">5 Laga Terakhir</h4>
-        <span class="text-[10px] text-slate-400 font-semibold">Terbaru</span>
-      </div>
-      <div class="divide-y divide-white/[0.05]">
-        ${gamelogRows.map(r => {
-          const resCls = r.result === 'W'
-            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-            : r.result === 'L'
-            ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-            : 'bg-slate-500/20 text-slate-300 border-white/10';
-
-          const badges = [];
-          if (r.goals > 0) badges.push(`<span class="text-emerald-400 font-bold text-[10px]"><i class="fa-solid fa-futbol mr-0.5"></i>${r.goals}</span>`);
-          if (r.assists > 0) badges.push(`<span class="text-sky-400 font-bold text-[10px]"><i class="fa-solid fa-shoe-prints mr-0.5"></i>${r.assists}</span>`);
-          if (r.yellows > 0) badges.push(`<span class="w-2 h-2.5 rounded-[2px] bg-amber-400 inline-block"></span>`);
-          if (r.reds > 0) badges.push(`<span class="w-2 h-2.5 rounded-[2px] bg-rose-500 inline-block"></span>`);
-
-          return `
-            <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
-              <div class="min-w-0 flex-1">
-                <div class="font-bold text-slate-100 truncate">vs ${r.opponent}</div>
-                <div class="text-[10px] text-slate-400 mt-0.5">${formatShortDateIndo(r.date)}${r.minutes !== null ? ` • ${r.minutes}'` : ''}</div>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                ${badges.join('')}
-                <span class="px-2 py-0.5 rounded-full border text-[10px] font-black tabular-nums ${resCls}">${r.score}</span>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </div>
-  ` : `
-    <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-6 text-center text-slate-400 text-xs">
-      Riwayat 5 pertandingan terakhir belum tersedia di server ESPN.
-    </div>
-  `;
+  const statsPaneHtml = buildModernStatsPaneHtml(seasonStats, statsFromGamelog);
+  const gamelogPaneHtml = buildModernGamelogPaneHtml(gamelogRows, clubName, clubLogo);
 
   body.innerHTML = `
     <div class="bg-gradient-to-b from-[#171f2e] to-[#121824] border border-white/[0.08] rounded-2xl p-4 space-y-4">
