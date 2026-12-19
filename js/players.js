@@ -371,18 +371,22 @@ function buildModernGamelogPaneHtml(gamelogRows, clubName, clubLogo) {
 
     const numericMin = r.minutes !== null ? parseInt(r.minutes, 10) : NaN;
     const hasActivity = r.goals > 0 || r.assists > 0 || r.yellows > 0 || r.reds > 0 || r.shots > 0 || r.saves > 0;
-    const isBench = !hasActivity && (r.minutes === null || numericMin === 0 || Number.isNaN(numericMin));
+    const explicitlyBench = !hasActivity && (r.minutes === '0' || numericMin === 0 || r.appearances === 0);
 
-    const rightStatusHtml = (!Number.isNaN(numericMin) && numericMin > 0)
-      ? `<span class="px-2 py-0.5 rounded-lg bg-[#1d2535] border border-white/[0.1] text-[10.5px] font-extrabold text-slate-100 tabular-nums">${numericMin}'</span>`
-      : isBench
-      ? `<span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
-           <span>Bangku</span>
-           <span class="w-6 h-6 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center">
-             <i class="fa-solid fa-chair text-[10px] text-slate-300"></i>
-           </span>
-         </span>`
-      : '';
+    let rightStatusHtml = '';
+    if (!Number.isNaN(numericMin) && numericMin > 0) {
+      rightStatusHtml = `<span class="px-2 py-0.5 rounded-lg bg-[#1d2535] border border-white/[0.1] text-[10.5px] font-extrabold text-slate-100 tabular-nums">${numericMin}'</span>`;
+    } else if (explicitlyBench) {
+      rightStatusHtml = `
+        <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+          <span>Bangku</span>
+          <span class="w-6 h-6 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center">
+            <i class="fa-solid fa-chair text-[10px] text-slate-300"></i>
+          </span>
+        </span>`;
+    } else if (r.appearances > 0 || hasActivity) {
+      rightStatusHtml = `<span class="px-2 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-bold text-emerald-300">Tampil</span>`;
+    }
 
     return `
       <div class="px-4 py-3 space-y-2 hover:bg-white/[0.025] transition-colors">
@@ -503,12 +507,19 @@ function parseEspnGamelogData(gamelogJson) {
   const eventsMap = gamelogJson?.events || {};
   const seasonTypes = gamelogJson?.seasonTypes || [];
   const labelNames = Array.isArray(gamelogJson?.names) ? gamelogJson.names : [];
+  const labelShort = Array.isArray(gamelogJson?.labels) ? gamelogJson.labels : [];
   const allRows = [];
 
-  const getExactIdx = (...names) =>
-    labelNames.findIndex(n => names.includes(String(n || '').toLowerCase().trim()));
+  const getExactIdx = (...names) => {
+    let idx = labelNames.findIndex(n => names.includes(String(n || '').toLowerCase().trim()));
+    if (idx === -1 && labelShort.length) {
+      idx = labelShort.findIndex(n => names.includes(String(n || '').toLowerCase().trim()));
+    }
+    return idx;
+  };
 
-  const idxMin = getExactIdx('minutes', 'min', 'minutesplayed');
+  const idxApp = getExactIdx('appearances', 'app', 'gp');
+  const idxMin = getExactIdx('minutes', 'min', 'minutesplayed', 'mp');
   const idxG = getExactIdx('totalgoals', 'goals', 'g');
   const idxA = getExactIdx('goalassists', 'assists', 'a');
   const idxShots = getExactIdx('totalshots', 'shots', 'sh');
@@ -530,7 +541,9 @@ function parseEspnGamelogData(gamelogJson) {
         const statsArr = Array.isArray(evItem?.stats) ? evItem.stats : [];
         const score = meta.score || meta.gameResult || '-';
         const rawMin = idxMin >= 0 ? statsArr[idxMin] : null;
-        const minVal = rawMin !== null && rawMin !== undefined && rawMin !== '' && rawMin !== '--' ? rawMin : null;
+        const minVal = rawMin !== null && rawMin !== undefined && rawMin !== '' && rawMin !== '--' ? String(rawMin).trim() : null;
+        const rawApp = idxApp >= 0 ? statsArr[idxApp] : null;
+        const appVal = rawApp !== null && rawApp !== undefined && rawApp !== '' && rawApp !== '--' ? parseInt(rawApp, 10) : null;
 
         allRows.push({
           date: meta.gameDate || '',
@@ -539,6 +552,7 @@ function parseEspnGamelogData(gamelogJson) {
           opponentLogo: meta.opponent?.logo || meta.opponent?.logos?.[0]?.href || '',
           score,
           result: parseMatchResultBadge(score, meta.gameResult),
+          appearances: Number.isNaN(appVal) ? null : appVal,
           minutes: minVal,
           goals: idxG >= 0 ? parseInt(statsArr[idxG], 10) || 0 : 0,
           assists: idxA >= 0 ? parseInt(statsArr[idxA], 10) || 0 : 0,
