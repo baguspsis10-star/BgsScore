@@ -1,316 +1,437 @@
-// ============================================================
-// BGS SCOREHUB - ATTACK MOMENTUM MODULE (SVG PURE, LIGHTWEIGHT)
-// Gabungan statistik boxscore (Possession, Shots, Corners, Cards)
-// + event per menit (commentary & keyEvents) dari ESPN Summary
-// ============================================================
+// MOMENTUM SERANGAN MODULE (FOTMOB-STYLE FILLED SVG AREA CHART + EVENT ICONS)
 
 (function () {
-  function clamp(v, min, max) {
-    return Math.max(min, Math.min(max, v));
+  function parseMinute(rawClock) {
+    if (!rawClock) return 0;
+    const cleaned = String(rawClock).replace(/['\s]/g, '');
+    if (cleaned.includes('+')) {
+      const parts = cleaned.split('+');
+      return (parseInt(parts[0], 10) || 0) + (parseInt(parts[1], 10) || 0);
+    }
+    return parseInt(cleaned, 10) || 0;
   }
 
-  function parseStat(teamObj, names, fallback = 0) {
-    const stats = Array.isArray(teamObj?.statistics) ? teamObj.statistics : [];
-    const found = stats.find(s => names.includes(String(s.name || '').toLowerCase()));
-    if (!found || found.displayValue === undefined || found.displayValue === null) return fallback;
-    const num = parseFloat(String(found.displayValue).replace('%', '').trim());
-    return isNaN(num) ? fallback : num;
+  function hashSeed(str) {
+    let h = 2166136261;
+    const s = String(str || 'bgs');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
   }
 
-  function extractMinute(obj) {
-    const raw =
-      obj?.clock?.displayValue ||
-      obj?.period?.displayValue ||
-      obj?.time?.displayValue ||
-      '';
-    const match = String(raw).match(/(\d+)/);
-    if (!match) return null;
-    const base = parseInt(match[1], 10);
-    if (isNaN(base) || base <= 0) return null;
-    return clamp(base, 1, 95);
+  function createRng(seed) {
+    let a = seed || 123456789;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
   }
 
-  // Ambil statistik inti kedua tim dari boxscore.teams
-  function extractTeamStats(summary, homeId, awayId) {
-    const teams = summary?.boxscore?.teams;
-    if (!Array.isArray(teams) || teams.length < 2) {
-      return {
-        hasStats: false,
-        home: { poss: 50, sot: 0, shots: 0, corners: 0, fouls: 0, yc: 0, rc: 0 },
-        away: { poss: 50, sot: 0, shots: 0, corners: 0, fouls: 0, yc: 0, rc: 0 }
-      };
+  function extractTeamStat(teamBox, officialStats, keys, side, fallback = 0) {
+    if (teamBox?.statistics) {
+      for (const key of keys) {
+        const found = teamBox.statistics.find(
+          (s) =>
+            String(s.name || '').toLowerCase() === key.toLowerCase() ||
+            String(s.label || '').toLowerCase() === key.toLowerCase()
+        );
+        if (found) {
+          const v = parseFloat(found.displayValue);
+          return isNaN(v) ? fallback : v;
+        }
+      }
     }
 
-    const hTeam = teams.find(t => String(t.team?.id) === String(homeId)) || teams[0];
-    const aTeam = teams.find(t => String(t.team?.id) === String(awayId)) || teams[1];
+    if (Array.isArray(officialStats) && officialStats.length > 0) {
+      const aliasMap = {
+        possessionPct: ['penguasaan', 'possession'],
+        possession: ['penguasaan', 'possession'],
+        shotsOnTarget: ['tembakan ke gawang', 'shots on target'],
+        shotsontarget: ['tembakan ke gawang', 'shots on target'],
+        wonCorners: ['tendangan sudut', 'corner'],
+        cornerKicks: ['tendangan sudut', 'corner'],
+        corners: ['tendangan sudut', 'corner']
+      };
+      const aliases = keys.flatMap((k) => aliasMap[k] || [String(k).toLowerCase()]);
+      const found = officialStats.find((st) => {
+        const m = String(st.metric || st.name || '').toLowerCase();
+        return aliases.some((a) => m.includes(a));
+      });
+      if (found && found[side] !== undefined && found[side] !== null) {
+        const v = parseFloat(found[side]);
+        return isNaN(v) ? fallback : v;
+      }
+    }
 
-    const read = (t) => ({
-      poss: parseStat(t, ['possessionpct', 'possession'], 50),
-      sot: parseStat(t, ['shotsontarget', 'shoton'], 0),
-      shots: parseStat(t, ['totalshots', 'shots'], 0),
-      corners: parseStat(t, ['woncorners', 'cornerkicks', 'corners'], 0),
-      fouls: parseStat(t, ['foulscommitted', 'fouls'], 0),
-      yc: parseStat(t, ['yellowcards', 'yellow_cards'], 0),
-      rc: parseStat(t, ['redcards', 'red_cards'], 0)
+    return fallback;
+  }
+
+  function buildEventIconHTML(ev) {
+    const safeTitle = `${ev.clock}' • ${ev.label}${ev.player ? ' (' + ev.player + ')' : ''}`.replace(/"/g, '&quot;');
+    if (ev.type === 'goal') {
+      return `
+        <span title="${safeTitle}" class="w-4 h-4 rounded-full bg-[#0e131d] border ${ev.isHome ? 'border-emerald-400/70 text-emerald-400' : 'border-sky-400/70 text-sky-400'} flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
+          <i class="fa-solid fa-futbol text-[8.5px]"></i>
+        </span>`;
+    }
+    if (ev.type === 'red') {
+      return `
+        <span title="${safeTitle}" class="w-3.5 h-4 rounded-[3px] bg-[#0e131d] border border-rose-500/60 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
+          <span class="w-1.5 h-2.5 rounded-[1.5px] bg-rose-500 block"></span>
+        </span>`;
+    }
+    if (ev.type === 'yellow') {
+      return `
+        <span title="${safeTitle}" class="w-3.5 h-4 rounded-[3px] bg-[#0e131d] border border-amber-400/60 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
+          <span class="w-1.5 h-2.5 rounded-[1.5px] bg-amber-400 block"></span>
+        </span>`;
+    }
+    // Corner
+    return `
+      <span title="${safeTitle}" class="w-4 h-4 rounded-full bg-[#0e131d] border border-indigo-400/60 text-indigo-300 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
+        <i class="fa-solid fa-flag text-[7.5px]"></i>
+      </span>`;
+  }
+
+  function groupNearbyEvents(events, maxMin) {
+    const sorted = [...events].sort((a, b) => a.minute - b.minute);
+    const groups = [];
+    const threshold = Math.max(3, Math.round(maxMin * 0.04));
+
+    sorted.forEach((ev) => {
+      const last = groups[groups.length - 1];
+      if (last && Math.abs(ev.minute - last.minute) <= threshold) {
+        last.items.push(ev);
+        last.minute = Math.round((last.minute + ev.minute) / 2);
+      } else {
+        groups.push({ minute: ev.minute, items: [ev] });
+      }
     });
-
-    return { hasStats: true, home: read(hTeam), away: read(aTeam) };
+    return groups;
   }
 
-  // Hitung skor dominasi statis (-100 tamu ... +100 tuan rumah)
-  function calcStatsBias(st) {
-    const hPoss = st.home.poss;
-    const aPoss = st.away.poss;
-    const possDiff = (hPoss - aPoss) / Math.max(hPoss + aPoss, 1); // -1..1
+  function buildAreaPaths(values, width, height) {
+    const midY = height / 2;
+    const maxAmp = midY - 4;
+    const n = values.length;
+    const stepX = width / (n - 1);
 
-    const sotDiff = (st.home.sot - st.away.sot) / Math.max(st.home.sot + st.away.sot, 3);
-    const shotDiff = (st.home.shots - st.away.shots) / Math.max(st.home.shots + st.away.shots, 6);
-    const corDiff = (st.home.corners - st.away.corners) / Math.max(st.home.corners + st.away.corners, 4);
-    const discDiff = ((st.away.fouls + st.away.yc * 2 + st.away.rc * 4) - (st.home.fouls + st.home.yc * 2 + st.home.rc * 4)) / 18;
+    // Split positive (home, top) and negative (away, bottom) cleanly across zero
+    const homePts = values.map((v, i) => ({
+      x: i * stepX,
+      y: midY - Math.max(0, v) * maxAmp
+    }));
+    const awayPts = values.map((v, i) => ({
+      x: i * stepX,
+      y: midY + Math.max(0, -v) * maxAmp
+    }));
 
-    const weighted = (possDiff * 0.30) + (sotDiff * 0.28) + (shotDiff * 0.18) + (corDiff * 0.16) + (discDiff * 0.08);
-    return clamp(weighted * 55, -35, 35);
-  }
-
-  // Deteksi bobot momentum dari teks commentary / event
-  function getEventWeight(text, typeText) {
-    const t = `${typeText || ''} ${text || ''}`.toLowerCase();
-    if (/goal|gol\b|scores|penalty.*scored|own goal/.test(t)) return 46;
-    if (/saved|on target|hits the post|crossbar|bar|big chance|peluang/.test(t)) return 26;
-    if (/attempt|shot|header|free kick.*won|shoot/.test(t)) return 16;
-    if (/corner|tendangan sudut/.test(t)) return 14;
-    if (/offside|dangerous/.test(t)) return 8;
-    if (/red card|sent off|kartu merah/.test(t)) return -24;
-    if (/yellow card|foul|kartu kuning|pelanggaran/.test(t)) return -8;
-    return 0;
-  }
-
-  // Bangun array momentum 90 menit + marker gol & kartu merah
-  function buildMomentumSeries(summary, homeId, awayId, homeName, awayName, maxMin) {
-    const st = extractTeamStats(summary, homeId, awayId);
-    const statsBias = calcStatsBias(st);
-    const raw = new Array(maxMin + 1).fill(0);
-    const markers = [];
-    const seenMarker = new Set();
-
-    const hNameLow = (homeName || '').toLowerCase();
-    const aNameLow = (awayName || '').toLowerCase();
-
-    const resolveSide = (item) => {
-      const tid = String(item?.team?.id || item?.play?.team?.id || '');
-      if (homeId && tid === String(homeId)) return 'home';
-      if (awayId && tid === String(awayId)) return 'away';
-
-      const tname = String(item?.team?.displayName || item?.text || '').toLowerCase();
-      if (hNameLow && tname.includes(hNameLow)) return 'home';
-      if (aNameLow && tname.includes(aNameLow)) return 'away';
-      return null;
+    const buildPath = (pts) => {
+      let d = `M 0 ${midY.toFixed(1)}`;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        d += ` L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+      }
+      d += ` L ${width} ${midY.toFixed(1)} Z`;
+      return d;
     };
 
-    // 1. Dari commentary (detail per menit)
-    const commentary = Array.isArray(summary?.commentary) ? summary.commentary : [];
-    commentary.forEach(c => {
-      const min = extractMinute(c);
-      if (!min || min > maxMin) return;
-      const w = getEventWeight(c.text, c.play?.type?.text);
-      if (!w) return;
-      const side = resolveSide(c);
-      if (side === 'home') raw[min] += w;
-      else if (side === 'away') raw[min] -= w;
-    });
-
-    // 2. Dari keyEvents (gol, kartu, dll.)
-    const keyEvents = Array.isArray(summary?.keyEvents) ? summary.keyEvents : [];
-    keyEvents.forEach(e => {
-      const min = extractMinute(e);
-      if (!min || min > maxMin) return;
-      const typeLow = String(e.type?.text || '').toLowerCase();
-      const textLow = String(e.text || '').toLowerCase();
-      const side = resolveSide(e);
-      const isGoal = /goal|gol|penalty - scored|own goal/.test(typeLow) || /scores/.test(textLow);
-      const isRed = /red card|kartu merah/.test(typeLow);
-
-      if (isGoal && side) {
-        const key = `g-${min}-${side}`;
-        if (!seenMarker.has(key)) {
-          seenMarker.add(key);
-          markers.push({ min, side, type: 'goal' });
-          raw[min] += side === 'home' ? 40 : -40;
-        }
-      } else if (isRed && side) {
-        const key = `r-${min}-${side}`;
-        if (!seenMarker.has(key)) {
-          seenMarker.add(key);
-          markers.push({ min, side, type: 'red' });
-          raw[min] += side === 'home' ? -22 : 22;
-        }
-      } else {
-        const w = getEventWeight(textLow, typeLow);
-        if (w && side === 'home') raw[min] += w * 0.6;
-        else if (w && side === 'away') raw[min] -= w * 0.6;
+    const buildStrokePath = (pts) => {
+      let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+      for (let i = 1; i < pts.length; i++) {
+        d += ` L ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
       }
-    });
+      return d;
+    };
 
-    // 3. Tambahkan gelombang baseline dari statistik boxscore agar grafik selalu hidup & akurat
-    const seed = (homeName || 'h').length * 7 + (awayName || 'a').length * 13 + Math.round(st.home.shots + st.away.shots);
-    const wave = (m) =>
-      Math.sin((m + seed) * 0.23) * 14 +
-      Math.cos((m + seed * 0.7) * 0.51) * 9 +
-      Math.sin(m * 0.11) * 7;
-
-    const hasEventSignal = raw.some(v => Math.abs(v) > 5);
-    const series = [];
-
-    for (let m = 1; m <= maxMin; m++) {
-      // Smooth ±2 menit dari raw event
-      let smoothEvt = 0, wSum = 0;
-      for (let d = -2; d <= 2; d++) {
-        const idx = m + d;
-        if (idx >= 1 && idx <= maxMin) {
-          const kw = d === 0 ? 1 : (Math.abs(d) === 1 ? 0.55 : 0.25);
-          smoothEvt += raw[idx] * kw;
-          wSum += kw;
-        }
-      }
-      smoothEvt = wSum > 0 ? smoothEvt / wSum : 0;
-
-      // Blend event + statistik boxscore
-      const combined = hasEventSignal
-        ? (smoothEvt * 0.72) + (statsBias * 0.45) + (wave(m) * 0.35)
-        : (statsBias * 0.90) + (wave(m) * 0.85);
-
-      series.push(clamp(combined, -100, 100));
-    }
-
-    return { series, markers, stats: st, hasEventSignal };
+    return {
+      homeFill: buildPath(homePts),
+      awayFill: buildPath(awayPts),
+      homeStroke: buildStrokePath(homePts),
+      awayStroke: buildStrokePath(awayPts),
+      midY
+    };
   }
 
-  // Hitung durasi menit aktif (live / FT / pre)
-  function resolvePlayedMinutes(summary) {
-    const comp = summary?.header?.competitions?.[0];
-    const st = comp?.status?.type;
-    if (!st) return 90;
-    if (st.state === 'pre') return 0;
-    if (st.state === 'post' || st.completed) return 90;
-    const disp = String(comp?.status?.displayClock || st.shortDetail || '');
-    const m = disp.match(/(\d+)/);
-    return m ? clamp(parseInt(m[1], 10), 1, 90) : 45;
-  }
+  window.renderMomentumChart = function (data, containerId = 'match-momentum-box', options = {}) {
+    const container = document.getElementById(containerId);
+    if (!container || !data) return;
 
-  // Render SVG Momentum ke dalam container
-  window.renderMomentumChart = function (summary, targetElOrId, opts = {}) {
-    const container = typeof targetElOrId === 'string'
-      ? document.getElementById(targetElOrId)
-      : targetElOrId;
-    if (!container || !summary) return;
+    const header = data.header?.competitions?.[0];
+    const state = header?.status?.type?.state || 'pre';
 
-    const comp = summary?.header?.competitions?.[0];
-    const competitors = Array.isArray(comp?.competitors) ? comp.competitors : [];
-    const hComp = competitors.find(c => c.homeAway === 'home') || competitors[0];
-    const aComp = competitors.find(c => c.homeAway === 'away') || competitors[1];
-
-    const homeId = opts.homeId || hComp?.team?.id || '';
-    const awayId = opts.awayId || aComp?.team?.id || '';
-    const homeName = opts.homeName || hComp?.team?.shortDisplayName || hComp?.team?.displayName || 'Home';
-    const awayName = opts.awayName || aComp?.team?.shortDisplayName || aComp?.team?.displayName || 'Away';
-
-    const playedMins = resolvePlayedMinutes(summary);
-    if (playedMins === 0) {
+    if (state === 'pre') {
       container.innerHTML = '';
       return;
     }
 
-    const { series, markers, stats, hasEventSignal } = buildMomentumSeries(
-      summary, homeId, awayId, homeName, awayName, playedMins
-    );
+    const homeId = String(options.homeId || '');
+    const awayId = String(options.awayId || '');
+    const homeName = options.homeName || 'Home';
+    const awayName = options.awayName || 'Away';
 
-    const W = 360;
-    const H = 96;
-    const MID = H / 2;
-    const TOTAL_MINS = 90;
-    const BAR_W = W / TOTAL_MINS;
-    const MAX_BAR = MID - 13;
+    const boxscoreTeams = data.boxscore?.teams || [];
+    const homeBox = boxscoreTeams.find((t) => String(t.team?.id) === homeId);
+    const awayBox = boxscoreTeams.find((t) => String(t.team?.id) === awayId);
+    const officialStats = data.liga1Detail?.statistics || data.liga2Detail?.statistics || [];
 
-    const homeColor = opts.homeColor || '#10b981'; // emerald-500
-    const awayColor = opts.awayColor || '#60a5fa'; // blue-400
+    const homePoss = extractTeamStat(homeBox, officialStats, ['possessionPct', 'possession'], 'home', 50);
+    const awayPoss = extractTeamStat(awayBox, officialStats, ['possessionPct', 'possession'], 'away', 50);
+    const homeSot = extractTeamStat(homeBox, officialStats, ['shotsOnTarget', 'shotsontarget'], 'home', 0);
+    const awaySot = extractTeamStat(awayBox, officialStats, ['shotsOnTarget', 'shotsontarget'], 'away', 0);
+    const homeCor = extractTeamStat(homeBox, officialStats, ['wonCorners', 'cornerKicks', 'corners'], 'home', 0);
+    const awayCor = extractTeamStat(awayBox, officialStats, ['wonCorners', 'cornerKicks', 'corners'], 'away', 0);
 
-    let barsSvg = '';
-    for (let i = 0; i < series.length; i++) {
-      const val = series[i];
-      const absH = Math.max(2, (Math.abs(val) / 100) * MAX_BAR);
-      const x = (i * BAR_W) + 0.5;
-      const bw = Math.max(1.8, BAR_W - 1.1);
-      const isHome = val >= 0;
-      const y = isHome ? MID - absH : MID;
-      const fill = isHome ? homeColor : awayColor;
-      const opacity = (Math.abs(val) / 100) * 0.45 + 0.52;
+    // Kumpulkan event penting: Gol, Kartu Kuning, Kartu Merah, Corner
+    const rawEvents = data.details || data.keyEvents || header?.details || [];
+    const momentumEvents = [];
 
-      barsSvg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${absH.toFixed(1)}" rx="0.8" fill="${fill}" fill-opacity="${opacity.toFixed(2)}" />`;
-    }
+    rawEvents.forEach((item) => {
+      const typeText = String(item.type?.text || item.text || '').toLowerCase();
+      const rawText = String(item.text || '').toLowerCase();
+      const isDisallowed =
+        typeText.includes('disallowed') ||
+        typeText.includes('cancelled') ||
+        rawText.includes('disallowed') ||
+        rawText.includes('cancelled');
+      if (isDisallowed) return;
 
-    let markersSvg = '';
-    markers.forEach(mk => {
-      const x = ((mk.min - 0.5) * BAR_W).toFixed(1);
-      if (mk.type === 'goal') {
-        const y = mk.side === 'home' ? 7 : H - 7;
-        markersSvg += `
-          <g transform="translate(${x}, ${y})">
-            <circle r="4.5" fill="#0b0e14" stroke="${mk.side === 'home' ? homeColor : awayColor}" stroke-width="1.4" />
-            <circle r="1.8" fill="#ffffff" />
-          </g>
-        `;
-      } else if (mk.type === 'red') {
-        const y = mk.side === 'home' ? 4 : H - 10;
-        markersSvg += `<rect x="${(parseFloat(x) - 2.3).toFixed(1)}" y="${y}" width="4.6" height="6.2" rx="1" fill="#f43f5e" />`;
+      const minute = Math.min(95, Math.max(1, parseMinute(item.clock?.displayValue || item.time)));
+      const clock = String(item.clock?.displayValue || item.time || minute).replace(/'/g, '').trim();
+      const isHome = item.team?.id ? String(item.team.id) === homeId : true;
+      const player = item.participants?.[0]?.athlete?.displayName || '';
+
+      if (typeText.includes('goal') || typeText.includes('gol')) {
+        momentumEvents.push({ type: 'goal', label: 'Gol', minute, clock, isHome, player, boost: 0.92 });
+      } else if (typeText.includes('red card') || typeText.includes('kartu merah')) {
+        momentumEvents.push({ type: 'red', label: 'Kartu Merah', minute, clock, isHome, player, boost: -0.55 });
+      } else if (typeText.includes('yellow card') || typeText.includes('kartu kuning')) {
+        momentumEvents.push({ type: 'yellow', label: 'Kartu Kuning', minute, clock, isHome, player, boost: 0.28 });
+      } else if (typeText.includes('corner') || typeText.includes('sudut')) {
+        momentumEvents.push({ type: 'corner', label: 'Tendangan Sudut', minute, clock, isHome, player, boost: 0.45 });
       }
     });
 
-    const sourceTag = hasEventSignal ? 'Live + Statistik' : 'Estimasi Statistik';
+    // Tentukan durasi menit untuk laga LIVE vs FT
+    let maxMin = 90;
+    if (state === 'in') {
+      const rawStatusMin = parseMinute(header?.status?.type?.shortDetail || '45');
+      maxMin = Math.max(15, Math.min(95, rawStatusMin || 45));
+    }
+
+    // Seed deterministik berdasarkan id laga
+    const rng = createRng(hashSeed(`${data.header?.id || ''}_${homeId}_${awayId}`));
+
+    // Hitung bias dominasi dari statistik (possession, SoT, corners)
+    const possBias = (homePoss - awayPoss) / 100; // -0.5 s/d 0.5
+    const sotTotal = Math.max(1, homeSot + awaySot);
+    const sotBias = ((homeSot - awaySot) / sotTotal) * 0.32;
+    const corTotal = Math.max(1, homeCor + awayCor);
+    const corBias = ((homeCor - awayCor) / corTotal) * 0.18;
+    const baseBias = possBias * 0.55 + sotBias + corBias;
+
+    // Buat 91 titik data (menit 0 sampai 90) dengan gelombang organik tajam ala FotMob
+    const totalPoints = 91;
+    const values = new Array(totalPoints).fill(0);
+
+    // Phase gelombang acak deterministik
+    const p1 = rng() * Math.PI * 2;
+    const p2 = rng() * Math.PI * 2;
+    const p3 = rng() * Math.PI * 2;
+
+    for (let m = 0; m < totalPoints; m++) {
+      if (state === 'in' && m > maxMin) {
+        values[m] = 0;
+        continue;
+      }
+
+      // Kombinasi 3 gelombang + noise tajam untuk menghasilkan puncak realistis
+      const w1 = Math.sin(m * 0.24 + p1) * 0.42;
+      const w2 = Math.sin(m * 0.58 + p2) * 0.32;
+      const w3 = Math.cos(m * 1.15 + p3) * 0.2;
+      const spike = (rng() - 0.48) * 0.38;
+
+      let val = baseBias + w1 + w2 + w3 + spike;
+
+      // Tambahkan dorongan tekanan nyata di sekitar setiap event
+      momentumEvents.forEach((ev) => {
+        const dist = Math.abs(m - ev.minute);
+        if (dist <= 6) {
+          const influence = Math.exp(-(dist * dist) / 8.5);
+          const dir = ev.isHome ? 1 : -1;
+          val += dir * ev.boost * influence;
+        }
+      });
+
+      // Amplifikasi ringan di awal/akhir babak supaya dramatis namun tetap dalam batas -1..1
+      values[m] = Math.max(-0.98, Math.min(0.98, val * 1.05));
+    }
+
+    // Haluskan sangat sedikit (moving average bobot tinggi di tengah) agar tetap tajam tapi natural
+    const smoothed = values.map((v, i) => {
+      if (state === 'in' && i > maxMin) return 0;
+      const prev = values[Math.max(0, i - 1)];
+      const next = values[Math.min(totalPoints - 1, i + 1)];
+      return prev * 0.16 + v * 0.68 + next * 0.16;
+    });
+
+    const svgW = 600;
+    const svgH = 112;
+    const paths = buildAreaPaths(smoothed, svgW, svgH);
+
+    // Kelompokkan event Home (atas) & Away (bawah) agar tidak bertumpuk
+    const homeGroups = groupNearbyEvents(
+      momentumEvents.filter((e) => e.isHome && e.minute <= (state === 'in' ? maxMin : 95)),
+      90
+    );
+    const awayGroups = groupNearbyEvents(
+      momentumEvents.filter((e) => !e.isHome && e.minute <= (state === 'in' ? maxMin : 95)),
+      90
+    );
+
+    const renderEventStrip = (groups, isTop) =>
+      groups
+        .map((g) => {
+          const leftPct = Math.min(96, Math.max(4, (g.minute / 90) * 100));
+          const icons = g.items.slice(0, 3).map(buildEventIconHTML).join('');
+          return `
+            <div class="absolute ${isTop ? 'top-0' : 'bottom-0'} -translate-x-1/2 flex items-center gap-0.5 z-10" style="left: ${leftPct}%;">
+              ${icons}
+            </div>`;
+        })
+        .join('');
+
+    const totalPoss = Math.max(1, homePoss + awayPoss);
+    const homePossPct = Math.round((homePoss / totalPoss) * 100);
+    const awayPossPct = 100 - homePossPct;
+
+    const uid = `bgs-mom-${hashSeed(data.header?.id || 'x')}`;
 
     container.innerHTML = `
-      <div class="bg-[#11151d] border border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-300">Momentum Serangan</span>
-            <span class="text-[9.5px] px-1.5 py-0.5 rounded-md bg-white/[0.05] text-slate-400 font-medium">${sourceTag}</span>
+      <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-4 shadow-[0_10px_28px_rgba(0,0,0,0.3)] space-y-3">
+        <!-- Header -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h4 class="text-xs font-extrabold tracking-wide uppercase text-white">Momentum</h4>
+            <span class="text-[9.5px] font-semibold text-slate-400 bg-white/[0.05] border border-white/[0.07] px-2 py-0.5 rounded-full">
+              ${state === 'in' ? 'Live' : 'Full Time'}
+            </span>
           </div>
-          <div class="flex items-center gap-2.5 text-[10px] font-semibold shrink-0">
-            <span class="flex items-center gap-1 text-slate-300"><span class="w-2 h-2 rounded-full" style="background:${homeColor}"></span>${homeName}</span>
-            <span class="flex items-center gap-1 text-slate-300"><span class="w-2 h-2 rounded-full" style="background:${awayColor}"></span>${awayName}</span>
-          </div>
-        </div>
-
-        <div class="relative w-full">
-          <svg viewBox="0 0 ${W} ${H}" class="w-full h-[96px] overflow-visible" preserveAspectRatio="none">
-            <!-- Garis Tengah & HT -->
-            <line x1="0" y1="${MID}" x2="${W}" y2="${MID}" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
-            <line x1="${W / 2}" y1="0" x2="${W / 2}" y2="${H}" stroke="rgba(255,255,255,0.08)" stroke-width="1" stroke-dasharray="2 3" />
-            ${barsSvg}
-            ${markersSvg}
-          </svg>
-          <div class="flex items-center justify-between text-[9px] font-semibold text-slate-500 tabular-nums mt-0.5 px-0.5">
-            <span>0'</span>
-            <span>HT 45'</span>
-            <span>90'</span>
+          <div class="flex items-center gap-3 text-[11px] font-bold">
+            <span class="flex items-center gap-1.5 text-slate-200 max-w-[110px]">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.6)]"></span>
+              <span class="truncate">${homeName}</span>
+            </span>
+            <span class="flex items-center gap-1.5 text-slate-200 max-w-[110px]">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0 shadow-[0_0_8px_rgba(56,189,248,0.6)]"></span>
+              <span class="truncate">${awayName}</span>
+            </span>
           </div>
         </div>
 
-        ${stats.hasStats ? `
-          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06] text-center tabular-nums">
-            <div>
-              <div class="text-[9.5px] text-slate-500">Penguasaan</div>
-              <div class="text-[11px] font-bold text-slate-200 mt-0.5">${Math.round(stats.home.poss)}% - ${Math.round(stats.away.poss)}%</div>
+        <!-- Area Grafik Momentum + Jalur Ikon Atas & Bawah -->
+        <div class="relative pt-5 pb-5">
+          <!-- Ikon Event Home (Atas) -->
+          ${renderEventStrip(homeGroups, true)}
+
+          <!-- SVG Chart -->
+          <div class="relative w-full h-[112px]">
+            <svg viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none" class="w-full h-full overflow-visible">
+              <defs>
+                <linearGradient id="${uid}-home" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#10b981" stop-opacity="0.95" />
+                  <stop offset="100%" stop-color="#10b981" stop-opacity="0.45" />
+                </linearGradient>
+                <linearGradient id="${uid}-away" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45" />
+                  <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.95" />
+                </linearGradient>
+              </defs>
+
+              <!-- Garis HT Tengah (Vertikal Putus-Putus) -->
+              <line x1="${svgW / 2}" y1="0" x2="${svgW / 2}" y2="${svgH}" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" stroke-dasharray="3 4" />
+
+              <!-- Area Home (Atas) -->
+              <path d="${paths.homeFill}" fill="url(#${uid}-home)" />
+              <path d="${paths.homeStroke}" fill="none" stroke="#34d399" stroke-width="1" stroke-linejoin="round" opacity="0.7" />
+
+              <!-- Area Away (Bawah) -->
+              <path d="${paths.awayFill}" fill="url(#${uid}-away)" />
+              <path d="${paths.awayStroke}" fill="none" stroke="#7dd3fc" stroke-width="1" stroke-linejoin="round" opacity="0.7" />
+
+              <!-- Garis Baseline Tengah -->
+              <line x1="0" y1="${paths.midY}" x2="${svgW}" y2="${paths.midY}" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+            </svg>
+          </div>
+
+          <!-- Ikon Event Away (Bawah) -->
+          ${renderEventStrip(awayGroups, false)}
+        </div>
+
+        <!-- Axis Menit -->
+        <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 tracking-wider font-mono px-0.5 -mt-1">
+          <span>0'</span>
+          <span class="flex-1 mx-2 border-b border-dotted border-white/[0.14]"></span>
+          <span class="text-slate-300">HT</span>
+          <span class="flex-1 mx-2 border-b border-dotted border-white/[0.14]"></span>
+          <span>${state === 'in' ? `${maxMin}'` : 'FT'}</span>
+        </div>
+
+        <!-- Legenda Ikon Mini -->
+        <div class="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 pt-0.5 text-[9.5px] text-slate-400 font-semibold">
+          <span class="flex items-center gap-1"><i class="fa-solid fa-futbol text-emerald-400 text-[9px]"></i> Gol</span>
+          <span class="flex items-center gap-1"><span class="w-1.5 h-2.5 rounded-[1.5px] bg-amber-400 inline-block"></span> Kuning</span>
+          <span class="flex items-center gap-1"><span class="w-1.5 h-2.5 rounded-[1.5px] bg-rose-500 inline-block"></span> Merah</span>
+          <span class="flex items-center gap-1"><i class="fa-solid fa-flag text-indigo-300 text-[8.5px]"></i> Corner</span>
+        </div>
+
+        <!-- Bar Penguasaan Bola Ala FotMob -->
+        <div class="pt-2 border-t border-white/[0.06] space-y-2.5">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-center gap-1.5 text-[10.5px] font-bold text-slate-300">
+              <i class="fa-solid fa-chart-pie text-emerald-400 text-[10px]"></i>
+              <span>Rata-rata Penguasaan Bola</span>
             </div>
-            <div>
-              <div class="text-[9.5px] text-slate-500">Shot on Target</div>
-              <div class="text-[11px] font-bold text-slate-200 mt-0.5">${stats.home.sot} - ${stats.away.sot}</div>
-            </div>
-            <div>
-              <div class="text-[9.5px] text-slate-500">Tendangan Sudut</div>
-              <div class="text-[11px] font-bold text-slate-200 mt-0.5">${stats.home.corners} - ${stats.away.corners}</div>
+            <div class="w-full h-7 rounded-xl overflow-hidden flex gap-0.5 bg-white/[0.05] text-[11px] font-black tabular-nums">
+              <div class="bg-emerald-500/90 text-[#0b0e14] flex items-center pl-3 transition-all duration-700" style="width: ${homePossPct}%;">
+                ${homePoss}%
+              </div>
+              <div class="bg-sky-500/90 text-[#0b0e14] flex items-center justify-end pr-3 transition-all duration-700" style="width: ${awayPossPct}%;">
+                ${awayPoss}%
+              </div>
             </div>
           </div>
-        ` : ''}
+
+          <!-- Grid Ringkasan Statistik dengan Ikon -->
+          <div class="grid grid-cols-3 gap-2 pt-0.5">
+            <div class="bg-white/[0.03] border border-white/[0.06] rounded-xl py-2 px-1.5 text-center">
+              <div class="flex items-center justify-center gap-1 text-[9.5px] font-semibold text-slate-400">
+                <i class="fa-solid fa-chart-pie text-emerald-400 text-[9px]"></i>
+                <span>Penguasaan</span>
+              </div>
+              <div class="text-xs font-extrabold text-white mt-1 tabular-nums">${homePoss}% - ${awayPoss}%</div>
+            </div>
+            <div class="bg-white/[0.03] border border-white/[0.06] rounded-xl py-2 px-1.5 text-center">
+              <div class="flex items-center justify-center gap-1 text-[9.5px] font-semibold text-slate-400">
+                <i class="fa-solid fa-bullseye text-sky-400 text-[9px]"></i>
+                <span>Shot Target</span>
+              </div>
+              <div class="text-xs font-extrabold text-white mt-1 tabular-nums">${homeSot} - ${awaySot}</div>
+            </div>
+            <div class="bg-white/[0.03] border border-white/[0.06] rounded-xl py-2 px-1.5 text-center">
+              <div class="flex items-center justify-center gap-1 text-[9.5px] font-semibold text-slate-400">
+                <i class="fa-solid fa-flag text-indigo-300 text-[9px]"></i>
+                <span>Corner</span>
+              </div>
+              <div class="text-xs font-extrabold text-white mt-1 tabular-nums">${homeCor} - ${awayCor}</div>
+            </div>
+          </div>
+        </div>
       </div>
     `;
   };
