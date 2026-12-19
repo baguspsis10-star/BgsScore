@@ -1,5 +1,5 @@
 // ==========================================
-// PLAYER DETAIL MODULE (OBSIDIAN STYLE - FULL)
+// PLAYER DETAIL MODULE (OBSIDIAN STYLE - FIXED)
 // ==========================================
 
 const FAVORITE_PLAYERS_KEY = 'bgs_favorite_players';
@@ -87,13 +87,13 @@ function formatWeightToKg(athlete) {
 }
 
 function formatBirthDateIndo(rawDate) {
-  if (!rawDate) return '-';
+  if (!rawDate) return '';
   try {
     const d = new Date(rawDate);
-    if (isNaN(d.getTime())) return '-';
+    if (isNaN(d.getTime())) return String(rawDate).trim();
     return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   } catch (e) {
-    return '-';
+    return '';
   }
 }
 
@@ -110,9 +110,9 @@ function formatShortDateIndo(rawDate) {
 
 function formatBirthPlace(athlete) {
   const bp = athlete?.birthPlace;
-  if (!bp) return '-';
+  if (!bp) return '';
   const parts = [bp.city, bp.state, bp.country].filter(Boolean);
-  return parts.length ? parts.join(', ') : '-';
+  return parts.length ? parts.join(', ') : '';
 }
 
 function closePlayerDetail() {
@@ -204,17 +204,17 @@ function extractEspnSeasonStats(payload) {
     const val = st.displayValue ?? st.value;
     if (val === undefined || val === null || val === '') return;
 
-    if (result.apps === null && (key.includes('appearance') || key === 'app' || key === 'gp')) result.apps = val;
-    if (result.minutes === null && (key.includes('minute') || key === 'min')) result.minutes = val;
+    if (result.apps === null && (key === 'appearances' || key === 'app' || key === 'gp')) result.apps = val;
+    if (result.minutes === null && (key === 'minutes' || key === 'min')) result.minutes = val;
     if (result.goals === null && (key === 'totalgoals' || key === 'goals' || key === 'g')) result.goals = val;
-    if (result.assists === null && (key.includes('assist') || key === 'a')) result.assists = val;
-    if (result.shotsOnTarget === null && (key.includes('shotsontarget') || key.includes('shots on target') || key === 'sot' || key === 'st')) result.shotsOnTarget = val;
+    if (result.assists === null && (key === 'goalassists' || key === 'assists' || key === 'a')) result.assists = val;
+    if (result.shotsOnTarget === null && (key === 'shotsontarget' || key === 'shots on target' || key === 'sot' || key === 'st')) result.shotsOnTarget = val;
     if (result.shots === null && (key === 'totalshots' || key === 'shots' || key === 'sh')) result.shots = val;
     if (result.passPct === null && (key.includes('pass') && (key.includes('pct') || key.includes('percent') || key.includes('acc')))) result.passPct = val;
-    if (result.yellows === null && (key.includes('yellow') || key === 'yc')) result.yellows = val;
-    if (result.reds === null && (key.includes('red') || key === 'rc')) result.reds = val;
-    if (result.saves === null && key.includes('save')) result.saves = val;
-    if (result.cleanSheets === null && (key.includes('cleansheet') || key.includes('clean sheet') || key.includes('shutout'))) result.cleanSheets = val;
+    if (result.yellows === null && (key === 'yellowcards' || key === 'yellow cards' || key === 'yc')) result.yellows = val;
+    if (result.reds === null && (key === 'redcards' || key === 'red cards' || key === 'rc')) result.reds = val;
+    if (result.saves === null && key === 'saves') result.saves = val;
+    if (result.cleanSheets === null && (key === 'cleansheets' || key === 'clean sheets' || key === 'shutouts')) result.cleanSheets = val;
   });
 
   return result;
@@ -241,23 +241,39 @@ function buildInjuryBadgeHtml(athlete) {
   `;
 }
 
-function parseEspnGamelogRows(gamelogJson) {
+function parseMatchResultBadge(scoreText, gameResultText) {
+  const gr = String(gameResultText || '').trim().toUpperCase();
+  const sc = String(scoreText || '').trim();
+
+  // Jika skor seri (misal: "1-1", "0-0") selalu beri status D (Draw/Seri)
+  const scoreMatch = sc.match(/^(\d+)\s*[-:]\s*(\d+)$/);
+  if (scoreMatch && parseInt(scoreMatch[1], 10) === parseInt(scoreMatch[2], 10)) {
+    return 'D';
+  }
+  if (gr === 'D' || gr === 'T' || gr.startsWith('DRAW') || gr.startsWith('TIE')) return 'D';
+  if (gr.startsWith('W')) return 'W';
+  if (gr.startsWith('L')) return 'L';
+  return 'D';
+}
+
+function parseEspnGamelogData(gamelogJson) {
   const eventsMap = gamelogJson?.events || {};
   const seasonTypes = gamelogJson?.seasonTypes || [];
   const labelNames = Array.isArray(gamelogJson?.names) ? gamelogJson.names : [];
-  const rows = [];
+  const allRows = [];
 
-  const getIdx = (...patterns) =>
-    labelNames.findIndex(n => {
-      const low = String(n || '').toLowerCase();
-      return patterns.some(p => low === p || low.includes(p));
-    });
+  // Gunakan pencocokan EKSAK agar "foulsSuffered" tidak terbaca sebagai "redCards"
+  const getExactIdx = (...names) =>
+    labelNames.findIndex(n => names.includes(String(n || '').toLowerCase().trim()));
 
-  const idxMin = getIdx('minutes', 'min');
-  const idxG = getIdx('goals', 'g');
-  const idxA = getIdx('assists', 'a');
-  const idxYc = getIdx('yellow', 'yc');
-  const idxRc = getIdx('red', 'rc');
+  const idxMin = getExactIdx('minutes', 'min', 'minutesplayed');
+  const idxG = getExactIdx('totalgoals', 'goals', 'g');
+  const idxA = getExactIdx('goalassists', 'assists', 'a');
+  const idxShots = getExactIdx('totalshots', 'shots', 'sh');
+  const idxSot = getExactIdx('shotsontarget', 'sot', 'st');
+  const idxYc = getExactIdx('yellowcards', 'yc', 'yellow card');
+  const idxRc = getExactIdx('redcards', 'rc', 'red card');
+  const idxSaves = getExactIdx('saves', 'sv');
 
   for (const st of seasonTypes) {
     const cats = st?.categories || [];
@@ -269,28 +285,49 @@ function parseEspnGamelogRows(gamelogJson) {
         if (!meta) continue;
 
         const statsArr = Array.isArray(evItem?.stats) ? evItem.stats : [];
-        rows.push({
+        const score = meta.score || meta.gameResult || '-';
+        const rawMin = idxMin >= 0 ? statsArr[idxMin] : null;
+        const minVal = rawMin !== null && rawMin !== undefined && rawMin !== '' && rawMin !== '--' ? rawMin : null;
+
+        allRows.push({
           date: meta.gameDate || '',
           opponent: meta.opponent?.shortDisplayName || meta.opponent?.displayName || 'Lawan',
-          score: meta.score || meta.gameResult || '-',
-          result: String(meta.gameResult || '').toUpperCase().startsWith('W')
-            ? 'W'
-            : String(meta.gameResult || '').toUpperCase().startsWith('L')
-            ? 'L'
-            : 'D',
-          minutes: idxMin >= 0 ? (statsArr[idxMin] ?? '-') : '-',
+          score,
+          result: parseMatchResultBadge(score, meta.gameResult),
+          minutes: minVal,
           goals: idxG >= 0 ? parseInt(statsArr[idxG], 10) || 0 : 0,
           assists: idxA >= 0 ? parseInt(statsArr[idxA], 10) || 0 : 0,
+          shots: idxShots >= 0 ? parseInt(statsArr[idxShots], 10) || 0 : 0,
+          shotsOnTarget: idxSot >= 0 ? parseInt(statsArr[idxSot], 10) || 0 : 0,
           yellows: idxYc >= 0 ? parseInt(statsArr[idxYc], 10) || 0 : 0,
-          reds: idxRc >= 0 ? parseInt(statsArr[idxRc], 10) || 0 : 0
+          reds: idxRc >= 0 ? parseInt(statsArr[idxRc], 10) || 0 : 0,
+          saves: idxSaves >= 0 ? parseInt(statsArr[idxSaves], 10) || 0 : 0
         });
       }
     }
   }
 
-  return rows
-    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
-    .slice(0, 5);
+  allRows.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
+  // Hitung ringkasan statistik dari gamelog sebagai fallback jika stats bio kosong
+  const aggregated = allRows.length > 0 ? {
+    apps: allRows.length,
+    minutes: allRows.some(r => r.minutes !== null) ? allRows.reduce((s, r) => s + (parseInt(r.minutes, 10) || 0), 0) : null,
+    goals: allRows.reduce((s, r) => s + r.goals, 0),
+    assists: allRows.reduce((s, r) => s + r.assists, 0),
+    shots: idxShots >= 0 ? allRows.reduce((s, r) => s + r.shots, 0) : null,
+    shotsOnTarget: idxSot >= 0 ? allRows.reduce((s, r) => s + r.shotsOnTarget, 0) : null,
+    passPct: null,
+    yellows: allRows.reduce((s, r) => s + r.yellows, 0),
+    reds: allRows.reduce((s, r) => s + r.reds, 0),
+    saves: idxSaves >= 0 && allRows.some(r => r.saves > 0) ? allRows.reduce((s, r) => s + r.saves, 0) : null,
+    cleanSheets: null
+  } : null;
+
+  return {
+    recent5: allRows.slice(0, 5),
+    aggregated
+  };
 }
 
 async function openPlayerDetail(playerInfo = {}, event = null) {
@@ -305,7 +342,6 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
   const pId = playerInfo.id ? String(playerInfo.id) : '';
   if (titleEl) titleEl.innerText = baseName;
 
-  // Pastikan selalu di atas detail-modal & team-detail-modal
   const nextZ = typeof getNextZIndex === 'function' ? getNextZIndex() : 80;
   modal.style.zIndex = Math.max(nextZ, 90);
   modal.classList.remove('hidden');
@@ -318,6 +354,7 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
     yellows: null, reds: null, saves: null, cleanSheets: null
   };
   let gamelogRows = [];
+  let statsFromGamelog = false;
 
   if (pId && /^\d+$/.test(pId) && pId.length >= 4) {
     const [bioRes, logRes] = await Promise.allSettled([
@@ -336,7 +373,14 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
     if (logRes.status === 'fulfilled' && logRes.value.ok) {
       try {
         const logJson = await logRes.value.json();
-        gamelogRows = parseEspnGamelogRows(logJson);
+        const parsed = parseEspnGamelogData(logJson);
+        gamelogRows = parsed.recent5;
+
+        const hasBioStats = Object.values(seasonStats).some(v => v !== null && v !== undefined && v !== '');
+        if (!hasBioStats && parsed.aggregated) {
+          seasonStats = parsed.aggregated;
+          statsFromGamelog = true;
+        }
       } catch (e) {}
     }
   }
@@ -354,7 +398,7 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
   const age = athlete?.age || playerInfo.age || '-';
   const height = formatHeightToCm(athlete);
   const weight = formatWeightToKg(athlete);
-  const birthDate = formatBirthDateIndo(athlete?.dateOfBirth);
+  const birthDate = formatBirthDateIndo(athlete?.dateOfBirth || athlete?.displayDOB || athlete?.birthDate);
   const birthPlace = formatBirthPlace(athlete);
   const country = athlete?.citizenship || athlete?.birthPlace?.country || playerInfo.country || '-';
   const flag = typeof getCountryFlag === 'function' && country !== '-' ? getCountryFlag(country) : '';
@@ -408,7 +452,10 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
 
   const statsPaneHtml = hasSeasonStats ? `
     <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-4 space-y-3">
-      <h4 class="text-xs font-extrabold uppercase tracking-wide text-white">Statistik Musim</h4>
+      <div class="flex items-center justify-between gap-2">
+        <h4 class="text-xs font-extrabold uppercase tracking-wide text-white">Statistik Musim</h4>
+        ${statsFromGamelog ? `<span class="text-[9.5px] text-slate-400 font-semibold">Dari log laga</span>` : ''}
+      </div>
       <div class="grid grid-cols-3 gap-2">
         ${seasonStats.apps !== null ? buildPlayerStatTile('Penampilan', seasonStats.apps) : ''}
         ${seasonStats.minutes !== null ? buildPlayerStatTile('Menit', seasonStats.minutes) : ''}
@@ -454,7 +501,7 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
             <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
               <div class="min-w-0 flex-1">
                 <div class="font-bold text-slate-100 truncate">vs ${r.opponent}</div>
-                <div class="text-[10px] text-slate-400 mt-0.5">${formatShortDateIndo(r.date)} • ${r.minutes !== '-' ? `${r.minutes}'` : '-'}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${formatShortDateIndo(r.date)}${r.minutes !== null ? ` • ${r.minutes}'` : ''}</div>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 ${badges.join('')}
@@ -537,14 +584,16 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
             <span class="text-slate-400">Negara</span>
             <span class="text-slate-100 font-semibold text-right truncate">${flag ? flag + ' ' : ''}${country}</span>
           </div>
+          ${birthDate ? `
           <div class="flex items-center justify-between gap-3 px-4 py-2.5">
             <span class="text-slate-400">Tanggal Lahir</span>
             <span class="text-slate-100 font-semibold text-right truncate">${birthDate}</span>
-          </div>
+          </div>` : ''}
+          ${birthPlace ? `
           <div class="flex items-center justify-between gap-3 px-4 py-2.5">
             <span class="text-slate-400">Tempat Lahir</span>
             <span class="text-slate-100 font-semibold text-right truncate">${birthPlace}</span>
-          </div>
+          </div>` : ''}
           <div class="flex items-center justify-between gap-3 px-4 py-2.5">
             <span class="text-slate-400">Posisi</span>
             <span class="text-slate-100 font-semibold text-right truncate">${position}</span>
