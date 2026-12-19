@@ -1,10 +1,10 @@
 // ============================================================
-// BGS SCOREHUB - REALISTIC MULTI-FACTOR TIPS MODULE v9 (LOCKED SNAPSHOT)
+// BGS SCOREHUB - REALISTIC MULTI-FACTOR TIPS MODULE v11 (LOCKED + 5L CORNERS/CARDS)
 // ============================================================
 
 (function () {
   const MAX_GOALS = 6;
-  const LOCKED_TIPS_KEY = 'bgs_locked_tips_v1';
+  const LOCKED_TIPS_KEY = 'bgs_locked_tips_v3';
   let currentTipsFilter = 'top';
   let currentTipsData = null;
 
@@ -30,10 +30,8 @@
       const key = String(eventId);
       const existing = store[key];
 
-      // Jangan pernah menimpa snapshot yang sudah terkunci saat pre-match
-      if (existing && existing.lockedState === 'pre') return;
-      // Jangan menimpa snapshot live/post yang sudah ada (supaya tetap stabil)
-      if (existing && matchState !== 'pre') return;
+      if (existing && existing.lockedState === 'pre' && existing.marketPicks) return;
+      if (existing && matchState !== 'pre' && existing.marketPicks) return;
 
       store[key] = {
         ...tipsData,
@@ -41,7 +39,6 @@
         lockedAt: Date.now()
       };
 
-      // Batasi maksimal 150 laga terakhir agar localStorage tetap ringan
       const keys = Object.keys(store);
       if (keys.length > 150) {
         keys
@@ -87,9 +84,9 @@
   }
 
   function getRiskMeta(prob) {
-    if (prob >= 0.65) return { label: 'Aman', cls: 'bg-white/[0.06] text-slate-200 border-white/[0.10]' };
-    if (prob >= 0.48) return { label: 'Sedang', cls: 'bg-white/[0.04] text-slate-300 border-white/[0.08]' };
-    return { label: 'Berisiko', cls: 'bg-white/[0.03] text-slate-400 border-white/[0.07]' };
+    if (prob >= 0.65) return { label: 'Aman', cls: 'bg-emerald-500/10 text-emerald-300 border-emerald-400/20' };
+    if (prob >= 0.48) return { label: 'Sedang', cls: 'bg-amber-500/10 text-amber-300 border-amber-400/20' };
+    return { label: 'Berisiko', cls: 'bg-rose-500/10 text-rose-300 border-rose-400/20' };
   }
 
   function parseScore(val) {
@@ -105,6 +102,10 @@
 
   function normalizeText(str) {
     return (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  function formatLine(val) {
+    return val > 0 ? `+${val}` : `${val}`;
   }
 
   function calcAsianHandicapFair(matrix, line, side = 'home') {
@@ -135,24 +136,50 @@
   }
 
   function calcTotalLine(matrix, line, side = 'total') {
-    let over = 0, push = 0, under = 0;
+    let overFull = 0, overHalf = 0, push = 0, underHalf = 0, underFull = 0;
     for (let h = 0; h <= MAX_GOALS; h++) {
       for (let a = 0; a <= MAX_GOALS; a++) {
         const p = matrix[h][a];
         const val = side === 'home' ? h : side === 'away' ? a : h + a;
-        if (val > line) over += p;
-        else if (val === line) push += p;
-        else under += p;
+        const diff = val - line;
+        if (diff > 0.26) overFull += p;
+        else if (Math.abs(diff - 0.25) < 0.02) overHalf += p;
+        else if (Math.abs(diff) < 0.02) push += p;
+        else if (Math.abs(diff + 0.25) < 0.02) underHalf += p;
+        else underFull += p;
       }
     }
-    const overProb = over / Math.max(over + under, 0.001);
-    const underProb = under / Math.max(over + under, 0.001);
+    const overWin = overFull + 0.5 * overHalf;
+    const underWin = underFull + 0.5 * underHalf;
+    const totalActive = Math.max(overWin + underWin, 0.001);
+    const overProb = overWin / totalActive;
+    const underProb = underWin / totalActive;
     return {
       overProb,
       underProb,
       overOdds: toFairOdds(overProb),
       underOdds: toFairOdds(underProb),
       pushPct: (push * 100).toFixed(0)
+    };
+  }
+
+  function calcPoissonCountOU(lambda, line, maxCount = 24) {
+    let over = 0, push = 0, under = 0;
+    for (let k = 0; k <= maxCount; k++) {
+      const p = poissonPmf(k, lambda);
+      if (k > line) over += p;
+      else if (k === line) push += p;
+      else under += p;
+    }
+    const denom = Math.max(over + under, 0.001);
+    const overProb = over / denom;
+    const underProb = under / denom;
+    return {
+      line,
+      overProb,
+      underProb,
+      overOdds: toFairOdds(overProb),
+      underOdds: toFairOdds(underProb)
     };
   }
 
@@ -177,52 +204,97 @@
   }
 
   // ---------- EVALUASI BENAR / SALAH SAAT FT ----------
-  function evaluatePick(pick, hScore, aScore) {
-    if (!pick || isNaN(hScore) || isNaN(aScore)) return null;
+  function evalOverUnderStatus(actual, line, isOver) {
+    if (actual === null || actual === undefined || isNaN(actual)) return null;
+    const diff = actual - line;
+    const isQuarter = Math.abs(line % 0.5) > 0.01;
+    if (isQuarter) {
+      if (diff >= 0.49) return isOver ? 'WIN' : 'LOSE';
+      if (Math.abs(diff - 0.25) < 0.02) return isOver ? 'HALF_WIN' : 'HALF_LOSE';
+      if (Math.abs(diff + 0.25) < 0.02) return isOver ? 'HALF_LOSE' : 'HALF_WIN';
+      return isOver ? 'LOSE' : 'WIN';
+    }
+    if (diff > 0.01) return isOver ? 'WIN' : 'LOSE';
+    if (diff < -0.01) return isOver ? 'LOSE' : 'WIN';
+    return 'PUSH';
+  }
+
+  function evaluatePick(pick, finalResult) {
+    if (!pick || !finalResult?.isFinished) return null;
+    const hScore = Number(finalResult.homeScore);
+    const aScore = Number(finalResult.awayScore);
+    if (isNaN(hScore) || isNaN(aScore)) return null;
     const total = hScore + aScore;
-    let status = 'LOSE';
 
     switch (pick.rule) {
-      case '1X2_H': status = hScore > aScore ? 'WIN' : 'LOSE'; break;
-      case '1X2_A': status = aScore > hScore ? 'WIN' : 'LOSE'; break;
-      case 'DC_1X': status = hScore >= aScore ? 'WIN' : 'LOSE'; break;
-      case 'DC_X2': status = aScore >= hScore ? 'WIN' : 'LOSE'; break;
+      case '1X2_H': return hScore > aScore ? 'WIN' : 'LOSE';
+      case '1X2_D': return hScore === aScore ? 'WIN' : 'LOSE';
+      case '1X2_A': return aScore > hScore ? 'WIN' : 'LOSE';
+
+      case 'DC_1X': return hScore >= aScore ? 'WIN' : 'LOSE';
+      case 'DC_X2': return aScore >= hScore ? 'WIN' : 'LOSE';
+      case 'DC_12': return hScore !== aScore ? 'WIN' : 'LOSE';
+
+      case 'BTTS_YES': return (hScore > 0 && aScore > 0) ? 'WIN' : 'LOSE';
+      case 'BTTS_NO': return (hScore === 0 || aScore === 0) ? 'WIN' : 'LOSE';
+
+      case 'EH_H': return (hScore + pick.line) > aScore ? 'WIN' : 'LOSE';
+      case 'EH_D': return (hScore + pick.line) === aScore ? 'WIN' : 'LOSE';
+      case 'EH_A': return (hScore + pick.line) < aScore ? 'WIN' : 'LOSE';
+
       case 'AH_H': {
         const diff = (hScore - aScore) + pick.line;
-        if (diff > 0.25) status = 'WIN';
-        else if (Math.abs(diff) < 0.01) status = 'PUSH';
-        else status = 'LOSE';
-        break;
+        if (diff >= 0.49) return 'WIN';
+        if (Math.abs(diff - 0.25) < 0.02) return 'HALF_WIN';
+        if (Math.abs(diff) < 0.02) return 'PUSH';
+        if (Math.abs(diff + 0.25) < 0.02) return 'HALF_LOSE';
+        return 'LOSE';
       }
       case 'AH_A': {
         const diff = (aScore - hScore) + pick.line;
-        if (diff > 0.25) status = 'WIN';
-        else if (Math.abs(diff) < 0.01) status = 'PUSH';
-        else status = 'LOSE';
-        break;
+        if (diff >= 0.49) return 'WIN';
+        if (Math.abs(diff - 0.25) < 0.02) return 'HALF_WIN';
+        if (Math.abs(diff) < 0.02) return 'PUSH';
+        if (Math.abs(diff + 0.25) < 0.02) return 'HALF_LOSE';
+        return 'LOSE';
       }
+
       case 'OU_OVER':
-        if (total > pick.line) status = 'WIN';
-        else if (total === pick.line) status = 'PUSH';
-        else status = 'LOSE';
-        break;
+      case 'AOU_OVER':
+        return evalOverUnderStatus(total, pick.line, true);
       case 'OU_UNDER':
-        if (total < pick.line) status = 'WIN';
-        else if (total === pick.line) status = 'PUSH';
-        else status = 'LOSE';
-        break;
-      case 'BTTS_YES': status = (hScore > 0 && aScore > 0) ? 'WIN' : 'LOSE'; break;
-      case 'BTTS_NO': status = (hScore === 0 || aScore === 0) ? 'WIN' : 'LOSE'; break;
-      case 'T1_OVER': status = hScore > pick.line ? 'WIN' : 'LOSE'; break;
-      case 'T2_OVER': status = aScore > pick.line ? 'WIN' : 'LOSE'; break;
+      case 'AOU_UNDER':
+        return evalOverUnderStatus(total, pick.line, false);
+
+      case 'T1_OVER': return evalOverUnderStatus(hScore, pick.line, true);
+      case 'T1_UNDER': return evalOverUnderStatus(hScore, pick.line, false);
+      case 'T2_OVER': return evalOverUnderStatus(aScore, pick.line, true);
+      case 'T2_UNDER': return evalOverUnderStatus(aScore, pick.line, false);
+
+      case 'CORNERS_OVER':
+        return (finalResult.cornersTotal !== null && finalResult.cornersTotal !== undefined && !isNaN(finalResult.cornersTotal))
+          ? evalOverUnderStatus(Number(finalResult.cornersTotal), pick.line, true)
+          : 'NO_STAT';
+      case 'CORNERS_UNDER':
+        return (finalResult.cornersTotal !== null && finalResult.cornersTotal !== undefined && !isNaN(finalResult.cornersTotal))
+          ? evalOverUnderStatus(Number(finalResult.cornersTotal), pick.line, false)
+          : 'NO_STAT';
+
+      case 'CARDS_OVER':
+        return (finalResult.yellowCardsTotal !== null && finalResult.yellowCardsTotal !== undefined && !isNaN(finalResult.yellowCardsTotal))
+          ? evalOverUnderStatus(Number(finalResult.yellowCardsTotal), pick.line, true)
+          : 'NO_STAT';
+      case 'CARDS_UNDER':
+        return (finalResult.yellowCardsTotal !== null && finalResult.yellowCardsTotal !== undefined && !isNaN(finalResult.yellowCardsTotal))
+          ? evalOverUnderStatus(Number(finalResult.yellowCardsTotal), pick.line, false)
+          : 'NO_STAT';
+
       default: return null;
     }
-
-    return status;
   }
 
   // ---------- ALASAN OTOMATIS ----------
-  function buildPickReason(pick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, standingInfo, oddsInfo, usedFactors) {
+  function buildPickReason(pick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, standingInfo, oddsInfo, usedFactors, lambdaCorners, lambdaCards, cornerMeta, cardMeta) {
     const totalXg = lambdaH + lambdaA;
     const gap = Math.abs(lambdaH - lambdaA);
     const rankNote = standingInfo
@@ -233,49 +305,84 @@
       : '';
     const tag = usedFactors ? ` · ${usedFactors}` : '';
 
+    const cornerHistNote = cornerMeta?.usedHistory
+      ? ` berdasarkan riwayat sudut ${cornerMeta.sampleLabel} (proyeksi ${lambdaCorners.toFixed(1)})`
+      : ` berdasarkan proyeksi intensitas laga (${lambdaCorners.toFixed(1)} sudut)`;
+
+    const cardHistNote = cardMeta?.usedHistory
+      ? ` berdasarkan riwayat kartu ${cardMeta.sampleLabel} (proyeksi ${lambdaCards.toFixed(1)})`
+      : ` berdasarkan proyeksi duel laga (${lambdaCards.toFixed(1)} kartu kuning)`;
+
     switch (pick.rule) {
       case '1X2_H':
         return `${homeName} lebih diunggulkan${rankNote} dengan proyeksi xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}${oddsNote}${tag}.`;
+      case '1X2_D':
+        return `Kekuatan kedua tim relatif berimbang${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${tag}.`;
       case '1X2_A':
         return `${awayName} lebih dominan meski tandang${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}${tag}.`;
+      case 'DC_1X':
+        return `${homeName} punya kans besar tidak kalah di kandang${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${tag}.`;
+      case 'DC_X2':
+        return `${awayName} berpeluang mencuri poin${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
+      case 'DC_12':
+        return `Laga cenderung terbuka dan kecil potensi imbang${rankNote} (total xG ${totalXg.toFixed(2)})${tag}.`;
+      case 'EH_H':
+      case 'EH_A':
+        return `Handicap Eropa paling optimal berdasarkan selisih proyeksi gol ${gap.toFixed(2)}${rankNote}${oddsNote}${tag}.`;
       case 'AH_H':
-        if (pick.line === 0) return `${homeName} unggul tipis${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${oddsNote}; line (0) aman jika imbang${tag}.`;
+        if (pick.line === 0) return `${homeName} unggul tipis${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${oddsNote}; line 0 aman jika imbang${tag}.`;
         if (pick.line < 0) return `${homeName} unggul signifikan${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}, selisih ${gap.toFixed(2)})${oddsNote}${tag}.`;
-        return `Laga cenderung ketat${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}); ${homeName} punya kans besar tidak kalah${tag}.`;
+        return `Laga cenderung ketat${rankNote}; ${homeName} dengan voor ${formatLine(pick.line)} punya peluang aman${tag}.`;
       case 'AH_A':
-        if (pick.line === 0) return `${awayName} unggul tipis${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}; line (0) aman jika imbang${tag}.`;
+        if (pick.line === 0) return `${awayName} unggul tipis${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}; line 0 aman jika imbang${tag}.`;
         if (pick.line < 0) return `${awayName} dominan${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}, cocok untuk handicap minus${tag}.`;
-        return `${awayName} cukup solid untuk mengimbangi tuan rumah${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
+        return `${awayName} cukup solid dengan voor ${formatLine(pick.line)}${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${tag}.`;
       case 'OU_OVER':
+      case 'AOU_OVER':
         return `Proyeksi total gol tinggi (${totalXg.toFixed(2)} xG)${rankNote}${hStats && aStats ? `, tren gabungan ${(hStats.scored + aStats.scored).toFixed(1)} gol/laga` : ''}${tag}.`;
       case 'OU_UNDER':
+      case 'AOU_UNDER':
         return `Proyeksi total gol rendah (${totalXg.toFixed(2)} xG)${rankNote}, kedua tim cenderung bermain hati-hati dan rapat${tag}.`;
       case 'BTTS_YES':
-        return `Kedua tim sama-sama punya peluang cetak gol (xG ${lambdaH.toFixed(2)} & ${lambdaA.toFixed(2)})${rankNote} dengan lini belakang terbuka${tag}.`;
+        return `Kedua tim sama-sama berpeluang cetak gol (xG ${lambdaH.toFixed(2)} & ${lambdaA.toFixed(2)})${rankNote}${tag}.`;
       case 'BTTS_NO':
         return `Salah satu tim diproyeksikan sulit menembus pertahanan lawan (xG terendah ${Math.min(lambdaH, lambdaA).toFixed(2)})${rankNote}${tag}.`;
       case 'T1_OVER':
-        return `${homeName} cukup produktif${rankNote} dengan proyeksi ${lambdaH.toFixed(2)} gol${oddsNote}${tag}.`;
+        return `${homeName} cukup produktif${rankNote} dengan proyeksi ${lambdaH.toFixed(2)} gol${tag}.`;
+      case 'T1_UNDER':
+        return `Proyeksi gol ${homeName} terbatas (${lambdaH.toFixed(2)} xG)${rankNote}${tag}.`;
       case 'T2_OVER':
-        return `${awayName} cukup tajam${rankNote} dengan proyeksi ${lambdaA.toFixed(2)} gol${oddsNote}${tag}.`;
-      case 'DC_1X':
-        return `${homeName} lebih aman di kandang${rankNote} (xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)})${oddsNote}${tag}.`;
-      case 'DC_X2':
-        return `${awayName} berpeluang mencuri poin${rankNote} (xG ${lambdaA.toFixed(2)} vs ${lambdaH.toFixed(2)})${oddsNote}${tag}.`;
+        return `${awayName} cukup tajam${rankNote} dengan proyeksi ${lambdaA.toFixed(2)} gol${tag}.`;
+      case 'T2_UNDER':
+        return `Proyeksi gol ${awayName} terbatas (${lambdaA.toFixed(2)} xG)${rankNote}${tag}.`;
+      case 'CORNERS_OVER':
+        return `Potensi tendangan sudut cukup tinggi${cornerHistNote}, mendukung Over ${pick.line}.`;
+      case 'CORNERS_UNDER':
+        return `Tempo tendangan sudut diperkirakan terkendali${cornerHistNote}, cocok untuk Under ${pick.line}.`;
+      case 'CARDS_OVER':
+        return `Potensi pelanggaran & kartu cukup tinggi${cardHistNote}, mendukung Over ${pick.line}.`;
+      case 'CARDS_UNDER':
+        return `Laga diproyeksikan relatif bersih${cardHistNote}, cocok untuk Under ${pick.line}.`;
       default:
         return `Kombinasi peluang terbaik (${toPct(pick.prob)}) dari xG ${lambdaH.toFixed(2)} vs ${lambdaA.toFixed(2)}${rankNote}${tag}.`;
     }
   }
 
-  // ---------- GENERATE ALL MARKETS & 1 BEST PICK ----------
-  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, hStats, aStats, standingInfo, oddsInfo) {
-    const m = buildMatrix(lambdaH, lambdaA);
-    const m1H = buildMatrix(lambdaH * 0.44, lambdaA * 0.44);
+  function pickClosestToIdeal(list, idealProb = 0.60, minProb = 0.42, maxProb = 0.80) {
+    const filtered = list.filter(c => c.prob >= minProb && c.prob <= maxProb);
+    const pool = filtered.length ? filtered : list;
+    return [...pool].sort((a, b) => {
+      const sa = (0.35 - Math.abs(a.prob - idealProb)) + (a.bonus || 0);
+      const sb = (0.35 - Math.abs(b.prob - idealProb)) + (b.bonus || 0);
+      return sb - sa;
+    })[0];
+  }
 
-    let pHome = 0, pDraw = 0, pAway = 0;
-    let pBTTS = 0, pOdd = 0;
-    let p1H_Home = 0, p1H_Draw = 0, p1H_Away = 0;
-    let pHomeO15 = 0, pAwayO15 = 0, pO25BTTS = 0, pU25NoBTTS = 0;
+  // ---------- GENERATE ALL 10 MARKETS & BEST PICK PER MARKET ----------
+  function calculateAllMarkets(lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, hStats, aStats, standingInfo, oddsInfo, hBoxStats, aBoxStats) {
+    const m = buildMatrix(lambdaH, lambdaA);
+
+    let pHome = 0, pDraw = 0, pAway = 0, pBTTS = 0;
     const scoreList = [];
 
     for (let h = 0; h <= MAX_GOALS; h++) {
@@ -284,20 +391,8 @@
         if (h > a) pHome += p;
         else if (h === a) pDraw += p;
         else pAway += p;
-
         if (h > 0 && a > 0) pBTTS += p;
-        if ((h + a) % 2 === 1) pOdd += p;
-        if (h > a && h + a > 1.5) pHomeO15 += p;
-        if (a > h && h + a > 1.5) pAwayO15 += p;
-        if (h + a > 2.5 && h > 0 && a > 0) pO25BTTS += p;
-        if (h + a < 2.5 && !(h > 0 && a > 0)) pU25NoBTTS += p;
-
         scoreList.push({ score: `${h}-${a}`, prob: p });
-
-        const p1 = m1H[h][a];
-        if (h > a) p1H_Home += p1;
-        else if (h === a) p1H_Draw += p1;
-        else p1H_Away += p1;
       }
     }
 
@@ -314,106 +409,204 @@
       return { hW, d, aW };
     };
 
-    const topScores = scoreList.sort((a, b) => b.prob - a.prob).slice(0, 5);
+    const totalXg = lambdaH + lambdaA;
+    const gapXg = lambdaH - lambdaA;
 
+    // 1. 1X2
+    const oneXtwo = { pHome, pDraw, pAway };
+
+    // 2. Double Chance
+    const dc = { p1X: pHome + pDraw, pX2: pDraw + pAway, p12: pHome + pAway };
+
+    // 3. BTTS
+    const btts = { yes: pBTTS, no: 1 - pBTTS };
+
+    // 4. Total (Over/Under Standar)
+    const totalLines = [1.5, 2.5, 3.5, 4.5].map(l => ({ line: l, ...calcTotalLine(m, l, 'total') }));
+
+    // 5. Handicap Eropa
+    const ehMinus1 = calcEH(-1);
+    const ehPlus1 = calcEH(1);
+
+    // 6. Total Individu (Home & Away)
+    const total1Lines = [0.5, 1.5, 2.5].map(l => ({ line: l, ...calcTotalLine(m, l, 'home') }));
+    const total2Lines = [0.5, 1.5, 2.5].map(l => ({ line: l, ...calcTotalLine(m, l, 'away') }));
+
+    // 7. Total Asia
+    const asianTotalLines = [1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5].map(l => ({ line: l, ...calcTotalLine(m, l, 'total') }));
+
+    // 8. Handicap Asia
     const ahLines = [-1.5, -1.25, -1.0, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5];
     const ahMarkets = ahLines.map(line => {
       const hRes = calcAsianHandicapFair(m, line, 'home');
       const aRes = calcAsianHandicapFair(m, -line, 'away');
-      const hLabel = line > 0 ? `+${line}` : `${line}`;
-      const aLabel = -line > 0 ? `+${-line}` : `${-line}`;
-      return { line, hLabel, aLabel, hRes, aRes };
+      return { line, hLabel: formatLine(line), aLabel: formatLine(-line), hRes, aRes };
     });
 
-    const totalLines = [1.5, 2.0, 2.5, 3.0, 3.5].map(l => ({ line: l, ...calcTotalLine(m, l, 'total') }));
-    const total1Lines = [0.5, 1.5, 2.5].map(l => ({ line: l, ...calcTotalLine(m, l, 'home') }));
-    const total2Lines = [0.5, 1.5, 2.5].map(l => ({ line: l, ...calcTotalLine(m, l, 'away') }));
-    const h1TotalLines = [0.5, 1.5].map(l => ({ line: l, ...calcTotalLine(m1H, l, 'total') }));
-
-    const ehMinus1 = calcEH(-1);
-    const ehPlus1 = calcEH(1);
-
-    const ahH0 = calcAsianHandicapFair(m, 0, 'home');
-    const ahA0 = calcAsianHandicapFair(m, 0, 'away');
-    const ahHMinus1 = calcAsianHandicapFair(m, -1, 'home');
-    const ahAMinus1 = calcAsianHandicapFair(m, -1, 'away');
-    const ahHPlus05 = calcAsianHandicapFair(m, 0.5, 'home');
-    const ahAPlus05 = calcAsianHandicapFair(m, 0.5, 'away');
-
-    const totalXg = lambdaH + lambdaA;
-    const gapXg = lambdaH - lambdaA;
-
-    const candidates = [
-      { market: '1X2', pick: `${homeName} Menang (1)`, prob: pHome, rule: '1X2_H', bonus: gapXg >= 0.65 ? 0.10 : 0 },
-      { market: '1X2', pick: `${awayName} Menang (2)`, prob: pAway, rule: '1X2_A', bonus: gapXg <= -0.65 ? 0.10 : 0 },
-      { market: 'Handicap', pick: `Handicap 1 (0) — ${homeName}`, prob: ahH0.prob, rule: 'AH_H', line: 0, bonus: (gapXg >= 0.18 && gapXg < 0.70) ? 0.14 : 0 },
-      { market: 'Handicap', pick: `Handicap 2 (0) — ${awayName}`, prob: ahA0.prob, rule: 'AH_A', line: 0, bonus: (gapXg <= -0.18 && gapXg > -0.70) ? 0.14 : 0 },
-      { market: 'Handicap', pick: `Handicap 1 (-1) — ${homeName}`, prob: ahHMinus1.prob, rule: 'AH_H', line: -1, bonus: gapXg >= 1.10 ? 0.13 : -0.05 },
-      { market: 'Handicap', pick: `Handicap 2 (-1) — ${awayName}`, prob: ahAMinus1.prob, rule: 'AH_A', line: -1, bonus: gapXg <= -1.10 ? 0.13 : -0.05 },
-      { market: 'Double Chance', pick: `1X (${homeName} / Seri)`, prob: pHome + pDraw, rule: 'DC_1X', bonus: (gapXg >= -0.05 && gapXg < 0.45) ? 0.04 : -0.08 },
-      { market: 'Double Chance', pick: `X2 (Seri / ${awayName})`, prob: pDraw + pAway, rule: 'DC_X2', bonus: (gapXg <= 0.05 && gapXg > -0.45) ? 0.04 : -0.08 },
-      { market: 'Total Gol', pick: 'Over 2.5 Gol', prob: totalLines[2].overProb, rule: 'OU_OVER', line: 2.5, bonus: totalXg >= 2.8 ? 0.15 : 0 },
-      { market: 'Total Gol', pick: 'Under 2.5 Gol', prob: totalLines[2].underProb, rule: 'OU_UNDER', line: 2.5, bonus: totalXg <= 2.2 ? 0.15 : 0 },
-      { market: 'Total Gol', pick: 'Over 3.0 Gol', prob: totalLines[3].overProb, rule: 'OU_OVER', line: 3.0, bonus: totalXg >= 3.35 ? 0.16 : -0.04 },
-      { market: 'Total Gol', pick: 'Under 2.0 Gol', prob: totalLines[1].underProb, rule: 'OU_UNDER', line: 2.0, bonus: totalXg <= 1.85 ? 0.14 : -0.04 },
-      { market: 'BTTS', pick: 'BTTS - Yes (Kedua Tim Gol)', prob: pBTTS, rule: 'BTTS_YES', bonus: (lambdaH >= 1.25 && lambdaA >= 1.2) ? 0.14 : -0.03 },
-      { market: 'BTTS', pick: 'BTTS - No', prob: 1 - pBTTS, rule: 'BTTS_NO', bonus: (lambdaH < 0.9 || lambdaA < 0.85) ? 0.11 : -0.03 },
-      { market: 'Total 1', pick: `${homeName} Over 1.5 Gol`, prob: total1Lines[1].overProb, rule: 'T1_OVER', line: 1.5, bonus: lambdaH >= 1.85 ? 0.12 : -0.02 },
-      { market: 'Total 2', pick: `${awayName} Over 1.5 Gol`, prob: total2Lines[1].overProb, rule: 'T2_OVER', line: 1.5, bonus: lambdaA >= 1.75 ? 0.12 : -0.02 },
-      { market: 'Asian Handicap', pick: `AH ${homeName} +0.5`, prob: ahHPlus05.prob, rule: 'AH_H', line: 0.5, bonus: -0.06 },
-      { market: 'Asian Handicap', pick: `AH ${awayName} +0.5`, prob: ahAPlus05.prob, rule: 'AH_A', line: 0.5, bonus: -0.06 }
-    ];
-
-    const scoredCandidates = candidates
-      .filter(c => c.prob >= 0.48 && c.prob <= 0.78)
-      .map(c => {
-        const distFromIdeal = Math.abs(c.prob - 0.61);
-        const score = (0.30 - distFromIdeal) + (c.bonus || 0);
-        return { ...c, score };
-      })
-      .sort((a, b) => b.score - a.score);
-
-    const bestPick = scoredCandidates[0] || {
-      market: 'Total Gol',
-      pick: totalXg >= 2.5 ? 'Over 2.5 Gol' : 'Under 2.5 Gol',
-      prob: totalXg >= 2.5 ? totalLines[2].overProb : totalLines[2].underProb,
-      rule: totalXg >= 2.5 ? 'OU_OVER' : 'OU_UNDER',
-      line: 2.5
-    };
-
-    const bestPickReason = buildPickReason(bestPick, lambdaH, lambdaA, homeName, awayName, hStats, aStats, standingInfo, oddsInfo, sampleInfo);
-
-    let bestPickStatus = null;
-    if (finalResult && finalResult.isFinished) {
-      bestPickStatus = evaluatePick(bestPick, finalResult.homeScore, finalResult.awayScore);
+    // 9. Tendangan Sudut (70% riwayat 5 laga + 30% baseline xG)
+    const baseCorners = clamp(8.2 + (totalXg - 2.3) * 1.15 + Math.abs(gapXg) * 0.65, 7.5, 12.8);
+    let histCorners = null;
+    const hCornerSample = hBoxStats?.cornersSample || 0;
+    const aCornerSample = aBoxStats?.cornersSample || 0;
+    if (hCornerSample > 0 && aCornerSample > 0) {
+      histCorners = (hBoxStats.cornersFor + aBoxStats.cornersAgainst) / 2 + (aBoxStats.cornersFor + hBoxStats.cornersAgainst) / 2;
+    } else if (hCornerSample > 0) {
+      histCorners = hBoxStats.cornersTotal;
+    } else if (aCornerSample > 0) {
+      histCorners = aBoxStats.cornersTotal;
     }
 
-    const otherPicks = scoredCandidates
-      .filter(c => c.market !== bestPick.market)
-      .slice(0, 2);
+    const cornerMeta = {
+      usedHistory: histCorners !== null,
+      sampleLabel: `${hCornerSample}v${aCornerSample} laga`
+    };
+    const lambdaCorners = histCorners !== null
+      ? clamp(histCorners * 0.70 + baseCorners * 0.30, 6.0, 14.5)
+      : baseCorners;
+    const cornerLines = [7.5, 8.5, 9.5, 10.5, 11.5].map(l => calcPoissonCountOU(lambdaCorners, l, 22));
+
+    // 10. Kartu Kuning (70% riwayat 5 laga + 30% baseline duel/peringkat)
+    const closenessBonus = clamp(0.75 - Math.abs(gapXg) * 0.55, 0, 0.75);
+    const baseCards = clamp(3.35 + closenessBonus + (standingInfo && Math.abs(standingInfo.hRank - standingInfo.aRank) <= 4 ? 0.35 : 0), 2.8, 5.6);
+    let histCards = null;
+    const hCardSample = hBoxStats?.cardsSample || 0;
+    const aCardSample = aBoxStats?.cardsSample || 0;
+    if (hCardSample > 0 && aCardSample > 0) {
+      histCards = hBoxStats.cardsFor + aBoxStats.cardsFor;
+    } else if (hCardSample > 0) {
+      histCards = hBoxStats.cardsTotal;
+    } else if (aCardSample > 0) {
+      histCards = aBoxStats.cardsTotal;
+    }
+
+    const cardMeta = {
+      usedHistory: histCards !== null,
+      sampleLabel: `${hCardSample}v${aCardSample} laga`
+    };
+    const lambdaCards = histCards !== null
+      ? clamp(histCards * 0.70 + baseCards * 0.30, 1.8, 7.5)
+      : baseCards;
+    const cardLines = [2.5, 3.5, 4.5, 5.5].map(l => calcPoissonCountOU(lambdaCards, l, 14));
+
+    const attachReason = (pickObj) => ({
+      ...pickObj,
+      odds: toFairOdds(pickObj.prob),
+      reason: buildPickReason(pickObj, lambdaH, lambdaA, homeName, awayName, hStats, aStats, standingInfo, oddsInfo, sampleInfo, lambdaCorners, lambdaCards, cornerMeta, cardMeta)
+    });
+
+    // Best Pick untuk SETIAP Pasaran
+    const best1X2 = attachReason([...[
+      { market: '1X2', pick: `${homeName} Menang (1)`, prob: pHome, rule: '1X2_H' },
+      { market: '1X2', pick: 'Seri (X)', prob: pDraw, rule: '1X2_D' },
+      { market: '1X2', pick: `${awayName} Menang (2)`, prob: pAway, rule: '1X2_A' }
+    ]].sort((a, b) => b.prob - a.prob)[0]);
+
+    const bestDC = attachReason(pickClosestToIdeal([
+      { market: 'Double Chance', pick: `1X (${homeName} / Seri)`, prob: dc.p1X, rule: 'DC_1X' },
+      { market: 'Double Chance', pick: `X2 (Seri / ${awayName})`, prob: dc.pX2, rule: 'DC_X2' },
+      { market: 'Double Chance', pick: `12 (${homeName} / ${awayName})`, prob: dc.p12, rule: 'DC_12', bonus: totalXg >= 2.7 ? 0.04 : -0.04 }
+    ], 0.68, 0.50, 0.85));
+
+    const bestBTTS = attachReason([...[
+      { market: 'BTTS', pick: 'BTTS - Yes (Keduanya Gol)', prob: btts.yes, rule: 'BTTS_YES' },
+      { market: 'BTTS', pick: 'BTTS - No', prob: btts.no, rule: 'BTTS_NO' }
+    ]].sort((a, b) => b.prob - a.prob)[0]);
+
+    const totalCandidates = [];
+    totalLines.forEach(l => {
+      totalCandidates.push({ market: 'Total Gol', pick: `Over ${l.line} Gol`, prob: l.overProb, rule: 'OU_OVER', line: l.line });
+      totalCandidates.push({ market: 'Total Gol', pick: `Under ${l.line} Gol`, prob: l.underProb, rule: 'OU_UNDER', line: l.line });
+    });
+    const bestTotal = attachReason(pickClosestToIdeal(totalCandidates, 0.60, 0.48, 0.78));
+
+    const bestEH = attachReason(pickClosestToIdeal([
+      { market: 'Handicap', pick: `${homeName} (-1)`, prob: ehMinus1.hW, rule: 'EH_H', line: -1, bonus: gapXg >= 0.9 ? 0.08 : 0 },
+      { market: 'Handicap', pick: `${awayName} (+1)`, prob: ehMinus1.aW, rule: 'EH_A', line: -1 },
+      { market: 'Handicap', pick: `${homeName} (+1)`, prob: ehPlus1.hW, rule: 'EH_H', line: 1 },
+      { market: 'Handicap', pick: `${awayName} (-1)`, prob: ehPlus1.aW, rule: 'EH_A', line: 1, bonus: gapXg <= -0.9 ? 0.08 : 0 }
+    ], 0.60, 0.42, 0.80));
+
+    const teamTotalCandidates = [];
+    total1Lines.forEach(l => {
+      teamTotalCandidates.push({ market: 'Total Individu', pick: `${homeName} Over ${l.line}`, prob: l.overProb, rule: 'T1_OVER', line: l.line });
+      teamTotalCandidates.push({ market: 'Total Individu', pick: `${homeName} Under ${l.line}`, prob: l.underProb, rule: 'T1_UNDER', line: l.line });
+    });
+    total2Lines.forEach(l => {
+      teamTotalCandidates.push({ market: 'Total Individu', pick: `${awayName} Over ${l.line}`, prob: l.overProb, rule: 'T2_OVER', line: l.line });
+      teamTotalCandidates.push({ market: 'Total Individu', pick: `${awayName} Under ${l.line}`, prob: l.underProb, rule: 'T2_UNDER', line: l.line });
+    });
+    const bestTeamTotal = attachReason(pickClosestToIdeal(teamTotalCandidates, 0.62, 0.50, 0.79));
+
+    const asianTotalCandidates = [];
+    asianTotalLines.forEach(l => {
+      asianTotalCandidates.push({ market: 'Total Asia', pick: `Asian Over ${l.line}`, prob: l.overProb, rule: 'AOU_OVER', line: l.line });
+      asianTotalCandidates.push({ market: 'Total Asia', pick: `Asian Under ${l.line}`, prob: l.underProb, rule: 'AOU_UNDER', line: l.line });
+    });
+    const bestAsianTotal = attachReason(pickClosestToIdeal(asianTotalCandidates, 0.58, 0.48, 0.74));
+
+    const ahCandidates = [];
+    ahMarkets.forEach(row => {
+      ahCandidates.push({ market: 'Handicap Asia', pick: `AH ${homeName} ${row.hLabel}`, prob: row.hRes.prob, rule: 'AH_H', line: row.line });
+      ahCandidates.push({ market: 'Handicap Asia', pick: `AH ${awayName} ${row.aLabel}`, prob: row.aRes.prob, rule: 'AH_A', line: -row.line });
+    });
+    const bestAH = attachReason(pickClosestToIdeal(ahCandidates, 0.59, 0.48, 0.74));
+
+    const cornerCandidates = [];
+    cornerLines.forEach(l => {
+      cornerCandidates.push({ market: 'Tendangan Sudut', pick: `Over ${l.line} Sudut`, prob: l.overProb, rule: 'CORNERS_OVER', line: l.line });
+      cornerCandidates.push({ market: 'Tendangan Sudut', pick: `Under ${l.line} Sudut`, prob: l.underProb, rule: 'CORNERS_UNDER', line: l.line });
+    });
+    const bestCorners = attachReason(pickClosestToIdeal(cornerCandidates, 0.58, 0.48, 0.74));
+
+    const cardCandidates = [];
+    cardLines.forEach(l => {
+      cardCandidates.push({ market: 'Kartu Kuning', pick: `Over ${l.line} Kartu`, prob: l.overProb, rule: 'CARDS_OVER', line: l.line });
+      cardCandidates.push({ market: 'Kartu Kuning', pick: `Under ${l.line} Kartu`, prob: l.underProb, rule: 'CARDS_UNDER', line: l.line });
+    });
+    const bestCards = attachReason(pickClosestToIdeal(cardCandidates, 0.58, 0.48, 0.74));
+
+    const marketPicks = {
+      '1x2': best1X2,
+      dc: bestDC,
+      btts: bestBTTS,
+      total: bestTotal,
+      eh: bestEH,
+      team_total: bestTeamTotal,
+      asian_total: bestAsianTotal,
+      asian_hc: bestAH,
+      corners: bestCorners,
+      cards: bestCards
+    };
+
+    const topPool = [best1X2, bestDC, bestTotal, bestBTTS, bestAH, bestTeamTotal]
+      .filter(p => p.prob >= 0.48 && p.prob <= 0.78)
+      .sort((a, b) => Math.abs(a.prob - 0.61) - Math.abs(b.prob - 0.61));
+
+    const bestPick = topPool[0] || bestTotal;
+    const otherPicks = Object.values(marketPicks)
+      .filter(p => p.market !== bestPick.market)
+      .slice(0, 3);
+
+    const bestPickStatus = (finalResult && finalResult.isFinished)
+      ? evaluatePick(bestPick, finalResult)
+      : null;
 
     return {
-      lambdaH, lambdaA, homeName, awayName, sampleInfo, finalResult, standingInfo, oddsInfo,
-      bestPick, bestPickReason, bestPickStatus, otherPicks,
-      oneXtwo: { pHome, pDraw, pAway },
-      dc: { p1X: pHome + pDraw, pX2: pDraw + pAway, p12: pHome + pAway },
-      ehMinus1, ehPlus1,
-      ahMarkets,
-      totalLines, total1Lines, total2Lines,
-      btts: { yes: pBTTS, no: 1 - pBTTS },
-      combos: [
-        { label: '1 & Over 1.5', prob: pHomeO15 },
-        { label: '2 & Over 1.5', prob: pAwayO15 },
-        { label: 'Over 2.5 & BTTS', prob: pO25BTTS },
-        { label: 'Under 2.5 & No BTTS', prob: pU25NoBTTS }
-      ],
-      firstHalf: { pHome: p1H_Home, pDraw: p1H_Draw, pAway: p1H_Away, totals: h1TotalLines },
-      oddEven: { odd: pOdd, even: 1 - pOdd },
-      topScores
+      lambdaH, lambdaA, lambdaCorners, lambdaCards,
+      cornerMeta, cardMeta,
+      homeName, awayName, sampleInfo, finalResult, standingInfo, oddsInfo,
+      bestPick, bestPickReason: bestPick.reason, bestPickStatus, otherPicks,
+      marketPicks,
+      oneXtwo, dc, btts,
+      totalLines, ehMinus1, ehPlus1,
+      total1Lines, total2Lines,
+      asianTotalLines, ahMarkets,
+      cornerLines, cardLines,
+      topScores: scoreList.sort((a, b) => b.prob - a.prob).slice(0, 5)
     };
   }
 
-  // ---------- 1. EXTRACT FORM 5 LAGA TERAKHIR (WITH OUTLIER DAMPENING) ----------
+  // ---------- 1. EXTRACT FORM 5 LAGA TERAKHIR ----------
   function extractWeightedFromLastFive(lastFiveEntry, teamId) {
     if (!lastFiveEntry || !Array.isArray(lastFiveEntry.events)) return null;
     let scoredSum = 0, concededSum = 0, weightSum = 0, count = 0;
@@ -453,6 +646,111 @@
     return { scored: scoredSum / weightSum, conceded: concededSum / weightSum, sample: count };
   }
 
+  // ---------- 1B. EXTRACT RIWAYAT 5 LAGA UNTUK SUDUT & KARTU ----------
+  function extractTeamStatValue(teamObj, names) {
+    const stats = Array.isArray(teamObj?.statistics) ? teamObj.statistics : [];
+    const match = stats.find(st => names.includes(String(st.name || '').toLowerCase()));
+    if (!match || match.displayValue === undefined) return NaN;
+    const val = parseFloat(match.displayValue);
+    return isNaN(val) ? NaN : val;
+  }
+
+  async function fetchTeamRecentBoxscoreStats(leagueId, teamId, lastFiveEntry, excludeEventId) {
+    if (!teamId) return null;
+
+    const eventRefs = [];
+    const seenIds = new Set();
+
+    const pushRef = (id, slug) => {
+      const sid = String(id || '');
+      if (!sid || seenIds.has(sid) || (excludeEventId && sid === String(excludeEventId))) return;
+      seenIds.add(sid);
+      eventRefs.push({ id: sid, league: slug || leagueId || 'eng.1' });
+    };
+
+    // Prioritas 1: dari summary.lastFiveGames
+    if (lastFiveEntry && Array.isArray(lastFiveEntry.events)) {
+      lastFiveEntry.events.slice(0, 6).forEach(evt => {
+        const slug = evt.league?.slug || evt.competitions?.[0]?.league?.slug || leagueId;
+        pushRef(evt.id, slug);
+      });
+    }
+
+    // Prioritas 2: fallback dari schedule tim jika kurang dari 5
+    if (eventRefs.length < 5) {
+      const tryLeagues = Array.from(new Set([leagueId, 'all', 'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1'].filter(Boolean)));
+      for (const lId of tryLeagues.slice(0, 3)) {
+        try {
+          const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lId}/teams/${teamId}/schedule`);
+          if (!res.ok) continue;
+          const data = await res.json();
+          const finished = (data.events || [])
+            .filter(e => {
+              const st = e.status?.type || e.competitions?.[0]?.status?.type;
+              return st?.completed === true || st?.state === 'post';
+            })
+            .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+          finished.forEach(e => pushRef(e.id, e.league?.slug || lId));
+          if (eventRefs.length >= 5) break;
+        } catch (_) {}
+      }
+    }
+
+    const targets = eventRefs.slice(0, 5);
+    if (targets.length === 0) return null;
+
+    const results = await Promise.allSettled(
+      targets.map(ref => fetchMatchSummary(ref.league, ref.id))
+    );
+
+    let cForSum = 0, cAgSum = 0, cTotSum = 0, cWeight = 0, cSample = 0;
+    let yForSum = 0, yTotSum = 0, yWeight = 0, ySample = 0;
+
+    results.forEach((res, idx) => {
+      if (res.status !== 'fulfilled' || !res.value) return;
+      const teams = res.value?.boxscore?.teams;
+      if (!Array.isArray(teams) || teams.length < 2) return;
+
+      const me = teams.find(t => String(t.team?.id) === String(teamId));
+      const opp = teams.find(t => String(t.team?.id) !== String(teamId));
+      if (!me || !opp) return;
+
+      const w = Math.max(1.0, 1.5 - idx * 0.12);
+
+      const myCorners = extractTeamStatValue(me, ['woncorners', 'cornerkicks', 'corners']);
+      const oppCorners = extractTeamStatValue(opp, ['woncorners', 'cornerkicks', 'corners']);
+      if (!isNaN(myCorners) && !isNaN(oppCorners)) {
+        cForSum += myCorners * w;
+        cAgSum += oppCorners * w;
+        cTotSum += (myCorners + oppCorners) * w;
+        cWeight += w;
+        cSample++;
+      }
+
+      const myCards = extractTeamStatValue(me, ['yellowcards', 'yellow_cards']);
+      const oppCards = extractTeamStatValue(opp, ['yellowcards', 'yellow_cards']);
+      if (!isNaN(myCards) && !isNaN(oppCards)) {
+        yForSum += myCards * w;
+        yTotSum += (myCards + oppCards) * w;
+        yWeight += w;
+        ySample++;
+      }
+    });
+
+    if (cSample === 0 && ySample === 0) return null;
+
+    return {
+      cornersSample: cSample,
+      cornersFor: cWeight > 0 ? cForSum / cWeight : 0,
+      cornersAgainst: cWeight > 0 ? cAgSum / cWeight : 0,
+      cornersTotal: cWeight > 0 ? cTotSum / cWeight : 0,
+      cardsSample: ySample,
+      cardsFor: yWeight > 0 ? yForSum / yWeight : 0,
+      cardsTotal: yWeight > 0 ? yTotSum / yWeight : 0
+    };
+  }
+
   // ---------- 2. EXTRACT H2H ----------
   function extractH2HGoals(summary, homeId, awayId) {
     const games = summary?.headToHeadGames?.[0]?.events;
@@ -477,7 +775,7 @@
     return { hAvg: hTotal / count, aAvg: aTotal / count, count };
   }
 
-  // ---------- 3. EXTRACT ODDS ASLI (API PICKCENTER -> OPENING ODDS CACHE -> DOM) ----------
+  // ---------- 3. EXTRACT ODDS ASLI ----------
   function mlToDecimal(ml) {
     const n = parseFloat(ml);
     if (isNaN(n) || n === 0) return NaN;
@@ -487,7 +785,6 @@
   function extractRealOdds(summary, eventId) {
     let o1 = NaN, oX = NaN, o2 = NaN, ou = NaN;
 
-    // A. Dari ESPN summary.pickcenter
     const pc = summary?.pickcenter?.[0];
     if (pc) {
       ou = parseFloat(pc.overUnder);
@@ -496,7 +793,6 @@
       oX = mlToDecimal(pc.drawOdds?.moneyLine);
     }
 
-    // B. Gunakan OPENING odds tersimpan dari odds.js (bukan odds live yang sudah berubah)
     if ((isNaN(o1) || isNaN(o2)) && eventId) {
       try {
         const hist = JSON.parse(localStorage.getItem('bgs_odds_history') || '{}');
@@ -509,7 +805,6 @@
       } catch (_) {}
     }
 
-    // C. Fallback terakhir: DOM tab Odds (#mcontent-odds)
     if (isNaN(o1) || isNaN(o2)) {
       const oddsEl = document.getElementById('mcontent-odds');
       if (oddsEl) {
@@ -547,7 +842,7 @@
     };
   }
 
-  // ---------- 4. FETCH KLASEMEN (PERINGKAT, POIN, GF/GA SEMUSIM) ----------
+  // ---------- 4. FETCH KLASEMEN ----------
   async function fetchStandingsData(leagueId, homeId, awayId, homeName, awayName) {
     if (!leagueId) return null;
     try {
@@ -619,9 +914,34 @@
     }
   }
 
+  function extractBoxscoreTotals(summary) {
+    const teams = summary?.boxscore?.teams;
+    if (!Array.isArray(teams) || teams.length < 2) {
+      return { cornersTotal: null, yellowCardsTotal: null };
+    }
+
+    const sumStat = (names) => {
+      let total = 0;
+      let foundAny = false;
+      teams.forEach(t => {
+        const val = extractTeamStatValue(t, names);
+        if (!isNaN(val)) {
+          total += val;
+          foundAny = true;
+        }
+      });
+      return foundAny ? total : null;
+    };
+
+    return {
+      cornersTotal: sumStat(['woncorners', 'cornerkicks', 'corners']),
+      yellowCardsTotal: sumStat(['yellowcards', 'yellow_cards'])
+    };
+  }
+
   function extractScoreFromHeaderDOM() {
     const headerEl = document.getElementById('modal-score-header');
-    if (!headerEl) return { isFinished: false, homeScore: NaN, awayScore: NaN };
+    if (!headerEl) return { isFinished: false, homeScore: NaN, awayScore: NaN, cornersTotal: null, yellowCardsTotal: null };
     const text = headerEl.textContent || '';
     const isFinished = /\b(FT|AET|PEN|Selesai|Full Time)\b/i.test(text);
     const scoreMatch = text.match(/\b(\d+)\s*[-–:]\s*(\d+)\b/);
@@ -629,13 +949,16 @@
       return {
         isFinished: true,
         homeScore: parseInt(scoreMatch[1], 10),
-        awayScore: parseInt(scoreMatch[2], 10)
+        awayScore: parseInt(scoreMatch[2], 10),
+        cornersTotal: null,
+        yellowCardsTotal: null
       };
     }
-    return { isFinished: false, homeScore: NaN, awayScore: NaN };
+    return { isFinished: false, homeScore: NaN, awayScore: NaN, cornersTotal: null, yellowCardsTotal: null };
   }
 
   function extractFinalScore(summary, ctx) {
+    const boxTotals = extractBoxscoreTotals(summary);
     const hComp = summary?.header?.competitions?.[0];
     if (hComp) {
       const st = hComp.status?.type;
@@ -646,23 +969,22 @@
         const hs = parseScore(home?.score);
         const as = parseScore(away?.score);
         if (!isNaN(hs) && !isNaN(as)) {
-          return { isFinished: true, homeScore: hs, awayScore: as };
+          return { isFinished: true, homeScore: hs, awayScore: as, ...boxTotals };
         }
       }
     }
 
     if (ctx.isFinished && !isNaN(ctx.homeScore) && !isNaN(ctx.awayScore)) {
-      return { isFinished: true, homeScore: ctx.homeScore, awayScore: ctx.awayScore };
+      return { isFinished: true, homeScore: ctx.homeScore, awayScore: ctx.awayScore, ...boxTotals };
     }
 
-    return extractScoreFromHeaderDOM();
+    const dom = extractScoreFromHeaderDOM();
+    return { ...dom, ...boxTotals };
   }
 
   function resolveMatchState(summary, ctx) {
     const st = summary?.header?.competitions?.[0]?.status?.type;
-    if (st?.state === 'pre' || st?.state === 'in' || st?.state === 'post') {
-      return st.state;
-    }
+    if (st?.state === 'pre' || st?.state === 'in' || st?.state === 'post') return st.state;
     if (ctx.matchState) return ctx.matchState;
     if (ctx.isFinished) return 'post';
     return 'pre';
@@ -757,10 +1079,7 @@
       });
 
     if (candidates.length >= 2) {
-      return {
-        homeName: candidates[0],
-        awayName: candidates[1]
-      };
+      return { homeName: candidates[0], awayName: candidates[1] };
     }
 
     return { homeName: 'Tuan Rumah', awayName: 'Tamu' };
@@ -854,22 +1173,93 @@
   function renderResultBadge(status) {
     if (!status) return '';
     if (status === 'WIN') {
-      return `<span class="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>BENAR</span>`;
+      return `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>BENAR</span>`;
+    }
+    if (status === 'HALF_WIN') {
+      return `<span class="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 text-[10px] font-bold tracking-wide shrink-0">½ BENAR</span>`;
+    }
+    if (status === 'HALF_LOSE') {
+      return `<span class="px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-400/25 text-rose-300 text-[10px] font-bold tracking-wide shrink-0">½ SALAH</span>`;
     }
     if (status === 'LOSE') {
-      return `<span class="px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-400/25 text-rose-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>SALAH</span>`;
+      return `<span class="px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-300 text-[10px] font-bold tracking-wide flex items-center gap-1.5 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>SALAH</span>`;
     }
-    return `<span class="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.12] text-slate-200 text-[10px] font-bold tracking-wide">SERI (PUSH)</span>`;
+    if (status === 'PUSH') {
+      return `<span class="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.12] text-slate-200 text-[10px] font-bold tracking-wide shrink-0">SERI (PUSH)</span>`;
+    }
+    if (status === 'NO_STAT') {
+      return `<span class="px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.10] text-slate-400 text-[10px] font-semibold tracking-wide shrink-0">MENUNGGU DATA</span>`;
+    }
+    return '';
+  }
+
+  function renderRecommendationCard(pick, d, labelTitle) {
+    if (!pick) return '';
+    const risk = getRiskMeta(pick.prob);
+    const lockBadge = getLockedStateLabel(d.lockedState);
+    const status = (d.finalResult && d.finalResult.isFinished)
+      ? evaluatePick(pick, d.finalResult)
+      : null;
+
+    let extraStatNote = '';
+    if (d.finalResult?.isFinished) {
+      if ((pick.rule === 'CORNERS_OVER' || pick.rule === 'CORNERS_UNDER') && d.finalResult.cornersTotal !== null && d.finalResult.cornersTotal !== undefined) {
+        extraStatNote = `Total sudut <span class="text-slate-100 font-semibold tabular-nums">${d.finalResult.cornersTotal}</span>`;
+      } else if ((pick.rule === 'CARDS_OVER' || pick.rule === 'CARDS_UNDER') && d.finalResult.yellowCardsTotal !== null && d.finalResult.yellowCardsTotal !== undefined) {
+        extraStatNote = `Total kartu kuning <span class="text-slate-100 font-semibold tabular-nums">${d.finalResult.yellowCardsTotal}</span>`;
+      } else {
+        extraStatNote = `Skor akhir <span class="text-slate-100 font-semibold tabular-nums">${d.finalResult.homeScore} – ${d.finalResult.awayScore}</span>`;
+      }
+    }
+
+    return `
+      <div class="bg-[#11151d] border border-emerald-500/20 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 shrink-0">${labelTitle}</span>
+            <span class="w-1 h-1 rounded-full bg-slate-600 shrink-0"></span>
+            <span class="text-[10px] font-medium text-slate-400 truncate">${pick.market}</span>
+          </div>
+          ${status ? renderResultBadge(status) : `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${risk.cls}">${risk.label}</span>`}
+        </div>
+
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[15.5px] font-bold text-white tracking-tight leading-snug">${pick.pick}</div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+              ${extraStatNote
+                ? `<span class="text-[11px] text-slate-400">${extraStatNote}</span>`
+                : `<span class="text-[11px] text-slate-500">Fair odds gabungan multi-faktor</span>`
+              }
+              ${lockBadge ? `<span class="text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-slate-400">${lockBadge}</span>` : ''}
+            </div>
+          </div>
+          <div class="text-right shrink-0 tabular-nums">
+            <div class="text-[18px] font-bold text-white leading-none">${pick.odds || toFairOdds(pick.prob)}</div>
+            <div class="text-[10.5px] font-medium text-emerald-400 mt-1">${toPct(pick.prob)}</div>
+          </div>
+        </div>
+
+        <p class="pt-3 border-t border-white/[0.06] text-[11.5px] leading-relaxed text-slate-400">
+          ${pick.reason}
+        </p>
+      </div>
+    `;
   }
 
   function renderFilterPills() {
     const filters = [
       { id: 'top', label: 'Top Tips' },
-      { id: 'main', label: '1X2 & DC' },
-      { id: 'ah', label: 'Handicap' },
-      { id: 'totals', label: 'Total Gol' },
-      { id: 'btts', label: 'BTTS & Combo' },
-      { id: 'half', label: '1H & Skor' }
+      { id: '1x2', label: '1X2' },
+      { id: 'dc', label: 'Double Chance' },
+      { id: 'btts', label: 'BTTS' },
+      { id: 'total', label: 'Total' },
+      { id: 'eh', label: 'Handicap' },
+      { id: 'team_total', label: 'Total Individu' },
+      { id: 'asian_total', label: 'Total Asia' },
+      { id: 'asian_hc', label: 'Handicap Asia' },
+      { id: 'corners', label: 'Tendangan Sudut' },
+      { id: 'cards', label: 'Kartu Kuning' }
     ];
     return `
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
@@ -888,18 +1278,34 @@
     return `
       <div class="grid grid-cols-2 gap-1.5">
         <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-[#0c0f15] border border-white/[0.05]">
-          <span class="text-[11px] font-medium text-slate-300">${leftLabel}</span>
-          <div class="flex items-center gap-1.5 tabular-nums">
+          <span class="text-[11px] font-medium text-slate-300 truncate pr-1">${leftLabel}</span>
+          <div class="flex items-center gap-1.5 tabular-nums shrink-0">
             ${leftProb !== undefined ? `<span class="text-[9.5px] text-slate-500">${toPct(leftProb)}</span>` : ''}
             <span class="text-[11.5px] font-bold text-white">${leftOdds}</span>
           </div>
         </div>
         <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-[#0c0f15] border border-white/[0.05]">
-          <span class="text-[11px] font-medium text-slate-300">${rightLabel}</span>
-          <div class="flex items-center gap-1.5 tabular-nums">
+          <span class="text-[11px] font-medium text-slate-300 truncate pr-1">${rightLabel}</span>
+          <div class="flex items-center gap-1.5 tabular-nums shrink-0">
             ${rightProb !== undefined ? `<span class="text-[9.5px] text-slate-500">${toPct(rightProb)}</span>` : ''}
             <span class="text-[11.5px] font-bold text-white">${rightOdds}</span>
           </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderOUBlock(title, lines, subtitle = '') {
+    return `
+      <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between px-0.5">
+          <span class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">${title}</span>
+          ${subtitle ? `<span class="text-[10px] text-slate-500">${subtitle}</span>` : ''}
+        </div>
+        <div class="space-y-1.5">
+          ${lines.map(l =>
+            renderSplitGrid(`Over ${l.line}`, l.overOdds, l.overProb, `Under ${l.line}`, l.underOdds, l.underProb)
+          ).join('')}
         </div>
       </div>
     `;
@@ -909,43 +1315,7 @@
     const container = document.getElementById('mcontent-tips');
     if (!container || !currentTipsData) return;
     const d = currentTipsData;
-    const bp = d.bestPick;
-    const bpRisk = getRiskMeta(bp.prob);
-    const lockBadge = getLockedStateLabel(d.lockedState);
-
-    const bestPickCard = `
-      <div class="bg-[#11151d] border border-white/[0.08] rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 shrink-0">Rekomendasi Utama</span>
-            <span class="w-1 h-1 rounded-full bg-slate-600 shrink-0"></span>
-            <span class="text-[10px] font-medium text-slate-500 truncate">${bp.market}</span>
-          </div>
-          ${d.bestPickStatus ? renderResultBadge(d.bestPickStatus) : `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 ${bpRisk.cls}">${bpRisk.label}</span>`}
-        </div>
-
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="text-[16px] font-bold text-white tracking-tight leading-snug">${bp.pick}</div>
-            <div class="flex flex-wrap items-center gap-1.5 mt-1">
-              ${d.finalResult?.isFinished
-                ? `<span class="text-[11px] text-slate-400">Skor akhir <span class="text-slate-100 font-semibold tabular-nums">${d.finalResult.homeScore} – ${d.finalResult.awayScore}</span></span>`
-                : `<span class="text-[11px] text-slate-500">Fair odds gabungan multi-faktor</span>`
-              }
-              ${lockBadge ? `<span class="text-[9.5px] font-semibold px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-slate-400">${lockBadge}</span>` : ''}
-            </div>
-          </div>
-          <div class="text-right shrink-0 tabular-nums">
-            <div class="text-[18px] font-bold text-white leading-none">${toFairOdds(bp.prob)}</div>
-            <div class="text-[10.5px] font-medium text-slate-400 mt-1">${toPct(bp.prob)}</div>
-          </div>
-        </div>
-
-        <p class="pt-3 border-t border-white/[0.06] text-[11.5px] leading-relaxed text-slate-400">
-          ${d.bestPickReason}
-        </p>
-      </div>
-    `;
+    const mp = d.marketPicks || {};
 
     const xgTotal = Math.max(d.lambdaH + d.lambdaA, 0.01);
     const hShare = Math.round((d.lambdaH / xgTotal) * 100);
@@ -973,34 +1343,42 @@
       </div>
     `;
 
+    let topPickCard = renderRecommendationCard(d.bestPick, d, 'Rekomendasi Utama');
     let bodyHtml = '';
 
     if (currentTipsFilter === 'top') {
-      const othersHtml = d.otherPicks.map(p => `
-        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="text-[10px] font-medium uppercase tracking-wider text-slate-500 mb-0.5">${p.market}</div>
-            <div class="text-[12.5px] font-semibold text-slate-100 truncate">${p.pick}</div>
+      const othersHtml = (d.otherPicks || []).map(p => {
+        const st = d.finalResult?.isFinished ? evaluatePick(p, d.finalResult) : null;
+        return `
+          <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-[10px] font-medium uppercase tracking-wider text-slate-500 mb-0.5">${p.market}</div>
+              <div class="text-[12.5px] font-semibold text-slate-100 truncate">${p.pick}</div>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              ${st ? renderResultBadge(st) : ''}
+              <div class="text-right tabular-nums">
+                <div class="text-[13.5px] font-bold text-white">${p.odds || toFairOdds(p.prob)}</div>
+                <div class="text-[10px] font-medium text-slate-500">${toPct(p.prob)}</div>
+              </div>
+            </div>
           </div>
-          <div class="text-right shrink-0 tabular-nums">
-            <div class="text-[13.5px] font-bold text-white">${toFairOdds(p.prob)}</div>
-            <div class="text-[10px] font-medium text-slate-500">${toPct(p.prob)}</div>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
 
       bodyHtml = `
         <div class="space-y-2">${othersHtml}</div>
         <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
-          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Pasaran Utama</div>
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Ringkasan Pasaran</div>
           ${marketRow(`${d.homeName} (1)`, d.oneXtwo.pHome, toFairOdds(d.oneXtwo.pHome))}
           ${marketRow('Seri (X)', d.oneXtwo.pDraw, toFairOdds(d.oneXtwo.pDraw))}
           ${marketRow(`${d.awayName} (2)`, d.oneXtwo.pAway, toFairOdds(d.oneXtwo.pAway))}
-          ${marketRow('Over 2.5 Gol', d.totalLines[2].overProb, d.totalLines[2].overOdds)}
+          ${marketRow('Over 2.5 Gol', d.totalLines[1].overProb, d.totalLines[1].overOdds)}
           ${marketRow('BTTS - Yes', d.btts.yes, toFairOdds(d.btts.yes))}
         </div>
       `;
-    } else if (currentTipsFilter === 'main') {
+    } else if (currentTipsFilter === '1x2') {
+      topPickCard = renderRecommendationCard(mp['1x2'], d, 'Pilihan Terbaik 1X2');
       bodyHtml = `
         <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
           <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">1X2 Full Time</div>
@@ -1008,26 +1386,56 @@
           ${marketRow('X — Seri', d.oneXtwo.pDraw, toFairOdds(d.oneXtwo.pDraw))}
           ${marketRow(`2 — ${d.awayName}`, d.oneXtwo.pAway, toFairOdds(d.oneXtwo.pAway))}
         </div>
+      `;
+    } else if (currentTipsFilter === 'dc') {
+      topPickCard = renderRecommendationCard(mp.dc, d, 'Pilihan Terbaik Double Chance');
+      bodyHtml = `
         <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
           <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Double Chance</div>
           ${marketRow(`1X (${d.homeName} / Seri)`, d.dc.p1X, toFairOdds(d.dc.p1X))}
           ${marketRow(`X2 (Seri / ${d.awayName})`, d.dc.pX2, toFairOdds(d.dc.pX2))}
           ${marketRow(`12 (${d.homeName} / ${d.awayName})`, d.dc.p12, toFairOdds(d.dc.p12))}
         </div>
+      `;
+    } else if (currentTipsFilter === 'btts') {
+      topPickCard = renderRecommendationCard(mp.btts, d, 'Pilihan Terbaik BTTS');
+      bodyHtml = `
+        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
+          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">BTTS (Kedua Tim Gol)</div>
+          ${marketRow('Yes (Keduanya Gol)', d.btts.yes, toFairOdds(d.btts.yes))}
+          ${marketRow('No (Salah Satu / 0-0)', d.btts.no, toFairOdds(d.btts.no))}
+        </div>
+      `;
+    } else if (currentTipsFilter === 'total') {
+      topPickCard = renderRecommendationCard(mp.total, d, 'Pilihan Terbaik Total');
+      bodyHtml = renderOUBlock('Total Gol (Over / Under)', d.totalLines);
+    } else if (currentTipsFilter === 'eh') {
+      topPickCard = renderRecommendationCard(mp.eh, d, 'Pilihan Terbaik Handicap');
+      bodyHtml = `
         <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
           <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Handicap Eropa</div>
           ${marketRow(`${d.homeName} (-1)`, d.ehMinus1.hW, toFairOdds(d.ehMinus1.hW))}
           ${marketRow('Seri (-1)', d.ehMinus1.d, toFairOdds(d.ehMinus1.d))}
           ${marketRow(`${d.awayName} (+1)`, d.ehMinus1.aW, toFairOdds(d.ehMinus1.aW))}
           ${marketRow(`${d.homeName} (+1)`, d.ehPlus1.hW, toFairOdds(d.ehPlus1.hW))}
+          ${marketRow('Seri (+1)', d.ehPlus1.d, toFairOdds(d.ehPlus1.d))}
           ${marketRow(`${d.awayName} (-1)`, d.ehPlus1.aW, toFairOdds(d.ehPlus1.aW))}
         </div>
       `;
-    } else if (currentTipsFilter === 'ah') {
+    } else if (currentTipsFilter === 'team_total') {
+      topPickCard = renderRecommendationCard(mp.team_total, d, 'Pilihan Terbaik Total Individu');
+      bodyHtml =
+        renderOUBlock(`Total 1 — ${d.homeName}`, d.total1Lines) +
+        renderOUBlock(`Total 2 — ${d.awayName}`, d.total2Lines);
+    } else if (currentTipsFilter === 'asian_total') {
+      topPickCard = renderRecommendationCard(mp.asian_total, d, 'Pilihan Terbaik Total Asia');
+      bodyHtml = renderOUBlock('Total Asia (Asian O/U)', d.asianTotalLines, 'Termasuk .25 / .75');
+    } else if (currentTipsFilter === 'asian_hc') {
+      topPickCard = renderRecommendationCard(mp.asian_hc, d, 'Pilihan Terbaik Handicap Asia');
       bodyHtml = `
         <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
           <div class="flex items-center justify-between px-0.5">
-            <span class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Asian Handicap</span>
+            <span class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Handicap Asia</span>
             <span class="text-[10px] text-slate-500">Home / Away</span>
           </div>
           <div class="space-y-1.5">
@@ -1037,65 +1445,23 @@
           </div>
         </div>
       `;
-    } else if (currentTipsFilter === 'totals') {
-      const renderOUBlock = (title, lines) => `
-        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
-          <div class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 px-0.5">${title}</div>
-          <div class="space-y-1.5">
-            ${lines.map(l =>
-              renderSplitGrid(`Over ${l.line}`, l.overOdds, l.overProb, `Under ${l.line}`, l.underOdds, l.underProb)
-            ).join('')}
-          </div>
-        </div>
-      `;
-
-      bodyHtml =
-        renderOUBlock('Total Gol (Over / Under)', d.totalLines) +
-        renderOUBlock(`Total 1 — ${d.homeName}`, d.total1Lines) +
-        renderOUBlock(`Total 2 — ${d.awayName}`, d.total2Lines);
-    } else if (currentTipsFilter === 'btts') {
-      bodyHtml = `
-        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
-          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">BTTS (Kedua Tim Gol)</div>
-          ${marketRow('Yes (Keduanya Gol)', d.btts.yes, toFairOdds(d.btts.yes))}
-          ${marketRow('No (Salah Satu / 0-0)', d.btts.no, toFairOdds(d.btts.no))}
-        </div>
-        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
-          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Combo Populer</div>
-          ${d.combos.map(c => marketRow(c.label, c.prob, toFairOdds(c.prob))).join('')}
-        </div>
-        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
-          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Ganjil / Genap</div>
-          ${marketRow('Ganjil (Odd)', d.oddEven.odd, toFairOdds(d.oddEven.odd))}
-          ${marketRow('Genap (Even)', d.oddEven.even, toFairOdds(d.oddEven.even))}
-        </div>
-      `;
-    } else if (currentTipsFilter === 'half') {
-      bodyHtml = `
-        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
-          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Babak 1 (1H) — 1X2</div>
-          ${marketRow(`1H ${d.homeName}`, d.firstHalf.pHome, toFairOdds(d.firstHalf.pHome))}
-          ${marketRow('1H Seri', d.firstHalf.pDraw, toFairOdds(d.firstHalf.pDraw))}
-          ${marketRow(`1H ${d.awayName}`, d.firstHalf.pAway, toFairOdds(d.firstHalf.pAway))}
-        </div>
-        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl p-3.5 space-y-2">
-          <div class="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 px-0.5">Babak 1 (1H) — Over / Under</div>
-          <div class="space-y-1.5">
-            ${d.firstHalf.totals.map(l =>
-              renderSplitGrid(`1H Over ${l.line}`, l.overOdds, undefined, `1H Under ${l.line}`, l.underOdds, undefined)
-            ).join('')}
-          </div>
-        </div>
-        <div class="bg-[#11151d] border border-white/[0.06] rounded-2xl overflow-hidden">
-          <div class="px-3.5 py-2.5 border-b border-white/[0.05] text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Top 5 Correct Score</div>
-          ${d.topScores.map(s => marketRow(`Skor ${s.score}`, s.prob, toFairOdds(s.prob))).join('')}
-        </div>
-      `;
+    } else if (currentTipsFilter === 'corners') {
+      topPickCard = renderRecommendationCard(mp.corners, d, 'Pilihan Terbaik Tendangan Sudut');
+      const sub = d.cornerMeta?.usedHistory
+        ? `5L: ${d.cornerMeta.sampleLabel} · ~${d.lambdaCorners.toFixed(1)}`
+        : `Proyeksi ~${d.lambdaCorners.toFixed(1)}`;
+      bodyHtml = renderOUBlock('Tendangan Sudut (Corners)', d.cornerLines, sub);
+    } else if (currentTipsFilter === 'cards') {
+      topPickCard = renderRecommendationCard(mp.cards, d, 'Pilihan Terbaik Kartu Kuning');
+      const sub = d.cardMeta?.usedHistory
+        ? `5L: ${d.cardMeta.sampleLabel} · ~${d.lambdaCards.toFixed(1)}`
+        : `Proyeksi ~${d.lambdaCards.toFixed(1)}`;
+      bodyHtml = renderOUBlock('Kartu Kuning (Yellow Cards)', d.cardLines, sub);
     }
 
-    container.innerHTML = bestPickCard + headerCard + renderFilterPills() + bodyHtml + `
+    container.innerHTML = renderFilterPills() + topPickCard + headerCard + bodyHtml + `
       <p class="text-[10px] text-slate-500 text-center pt-1 pb-2">
-        Model multi-faktor (Form 5L, Klasemen, Odds & H2H) · Prediksi terkunci otomatis agar konsisten.
+        Model multi-faktor (Form 5L, Klasemen, Odds, H2H & Boxscore 5L) · Semua pasaran terkunci otomatis.
       </p>
     `;
   }
@@ -1113,24 +1479,34 @@
     container.classList.remove('hidden');
 
     const ctx = getActiveMatchContext();
-
-    // 1. Jika snapshot sudah terkunci di localStorage, langsung pakai (tidak hitung ulang!)
     const locked = getLockedTipSnapshot(ctx.eventId);
-    if (locked) {
+
+    if (locked && locked.marketPicks) {
+      let finalResult = locked.finalResult || { isFinished: false, homeScore: NaN, awayScore: NaN, cornersTotal: null, yellowCardsTotal: null };
+
       const domScore = extractScoreFromHeaderDOM();
-      const finalResult = (ctx.isFinished && !isNaN(ctx.homeScore) && !isNaN(ctx.awayScore))
-        ? { isFinished: true, homeScore: ctx.homeScore, awayScore: ctx.awayScore }
-        : (domScore.isFinished ? domScore : locked.finalResult);
+      const isNowFinished = (ctx.isFinished && !isNaN(ctx.homeScore) && !isNaN(ctx.awayScore)) || domScore.isFinished || finalResult.isFinished;
 
-      const bestPickStatus = (finalResult && finalResult.isFinished)
-        ? evaluatePick(locked.bestPick, finalResult.homeScore, finalResult.awayScore)
-        : null;
+      if (isNowFinished) {
+        finalResult = {
+          isFinished: true,
+          homeScore: !isNaN(ctx.homeScore) ? ctx.homeScore : (domScore.isFinished ? domScore.homeScore : finalResult.homeScore),
+          awayScore: !isNaN(ctx.awayScore) ? ctx.awayScore : (domScore.isFinished ? domScore.awayScore : finalResult.awayScore),
+          cornersTotal: finalResult.cornersTotal ?? null,
+          yellowCardsTotal: finalResult.yellowCardsTotal ?? null
+        };
 
-      currentTipsData = {
-        ...locked,
-        finalResult,
-        bestPickStatus
-      };
+        if (finalResult.cornersTotal === null || finalResult.yellowCardsTotal === null) {
+          const summary = await fetchMatchSummary(ctx.leagueId, ctx.eventId);
+          const box = extractBoxscoreTotals(summary);
+          if (box.cornersTotal !== null) finalResult.cornersTotal = box.cornersTotal;
+          if (box.yellowCardsTotal !== null) finalResult.yellowCardsTotal = box.yellowCardsTotal;
+        }
+      }
+
+      const bestPickStatus = finalResult.isFinished ? evaluatePick(locked.bestPick, finalResult) : null;
+
+      currentTipsData = { ...locked, finalResult, bestPickStatus };
       renderTipsContent();
       return;
     }
@@ -1138,7 +1514,7 @@
     container.innerHTML = `
       <div class="flex flex-col items-center justify-center py-12 text-slate-500 gap-2">
         <i class="fa-solid fa-circle-notch fa-spin text-lg text-slate-300"></i>
-        <p class="text-[11px] font-medium">Menganalisis peringkat, odds, form & H2H...</p>
+        <p class="text-[11px] font-medium">Menganalisis form 5L, peringkat, odds, H2H, sudut & kartu...</p>
       </div>
     `;
 
@@ -1150,27 +1526,28 @@
       const finalResult = extractFinalScore(summary, ctx);
       const matchState = resolveMatchState(summary, ctx);
 
+      let hEntry = null, aEntry = null;
       let hStats = null, aStats = null;
       if (Array.isArray(summary?.lastFiveGames) && summary.lastFiveGames.length >= 2) {
-        const hEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.homeId)) || summary.lastFiveGames[0];
-        const aEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.awayId)) || summary.lastFiveGames[1];
+        hEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.homeId)) || summary.lastFiveGames[0];
+        aEntry = summary.lastFiveGames.find(g => String(g.team?.id) === String(ctx.awayId)) || summary.lastFiveGames[1];
         hStats = extractWeightedFromLastFive(hEntry, hEntry?.team?.id || ctx.homeId);
         aStats = extractWeightedFromLastFive(aEntry, aEntry?.team?.id || ctx.awayId);
       }
 
-      if (!hStats || !aStats) {
-        const [sh, sa] = await Promise.all([
-          hStats ? Promise.resolve(hStats) : fetchTeamGoalStats(ctx.leagueId, ctx.homeId, ctx.eventId),
-          aStats ? Promise.resolve(aStats) : fetchTeamGoalStats(ctx.leagueId, ctx.awayId, ctx.eventId)
-        ]);
-        hStats = sh;
-        aStats = sa;
-      }
+      // Ambil form gol (jika kurang) + riwayat boxscore 5 laga untuk sudut & kartu secara paralel
+      const [sh, sa, hBoxStats, aBoxStats] = await Promise.all([
+        hStats ? Promise.resolve(hStats) : fetchTeamGoalStats(ctx.leagueId, ctx.homeId, ctx.eventId),
+        aStats ? Promise.resolve(aStats) : fetchTeamGoalStats(ctx.leagueId, ctx.awayId, ctx.eventId),
+        fetchTeamRecentBoxscoreStats(ctx.leagueId, hEntry?.team?.id || ctx.homeId, hEntry, ctx.eventId),
+        fetchTeamRecentBoxscoreStats(ctx.leagueId, aEntry?.team?.id || ctx.awayId, aEntry, ctx.eventId)
+      ]);
+      hStats = sh;
+      aStats = sa;
 
       const h2h = extractH2HGoals(summary, ctx.homeId, ctx.awayId);
       const oddsInfo = extractRealOdds(summary, ctx.eventId);
 
-      // Gabungkan sinyal secara proporsional (normalized weighted average)
       const signals = [];
       const labels = [];
 
@@ -1184,29 +1561,17 @@
       }
 
       if (standingInfo) {
-        signals.push({
-          w: 0.20,
-          h: standingInfo.lambdaH,
-          a: standingInfo.lambdaA
-        });
+        signals.push({ w: 0.20, h: standingInfo.lambdaH, a: standingInfo.lambdaA });
         labels.push(standingInfo.label);
       }
 
       if (oddsInfo) {
-        signals.push({
-          w: 0.35,
-          h: oddsInfo.lambdaH,
-          a: oddsInfo.lambdaA
-        });
+        signals.push({ w: 0.35, h: oddsInfo.lambdaH, a: oddsInfo.lambdaA });
         labels.push(oddsInfo.label);
       }
 
       if (h2h) {
-        signals.push({
-          w: 0.10,
-          h: clamp(h2h.hAvg, 0.30, 3.6),
-          a: clamp(h2h.aAvg, 0.25, 3.4)
-        });
+        signals.push({ w: 0.10, h: clamp(h2h.hAvg, 0.30, 3.6), a: clamp(h2h.aAvg, 0.25, 3.4) });
         labels.push(`H2H ${h2h.count}`);
       }
 
@@ -1227,13 +1592,9 @@
       const lambdaA = clamp(signals.reduce((s, x) => s + x.a * x.w, 0) / totalWeight, 0.25, 3.5);
       const sampleInfo = labels.join(' · ');
 
-      const calculated = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats, standingInfo, oddsInfo);
-      currentTipsData = {
-        ...calculated,
-        lockedState: matchState
-      };
+      const calculated = calculateAllMarkets(lambdaH, lambdaA, ctx.homeName, ctx.awayName, sampleInfo, finalResult, hStats, aStats, standingInfo, oddsInfo, hBoxStats, aBoxStats);
+      currentTipsData = { ...calculated, lockedState: matchState };
 
-      // Simpan snapshot supaya tips tetap konsisten saat live & FT
       saveLockedTipSnapshot(ctx.eventId, calculated, matchState);
       renderTipsContent();
     } catch (err) {
@@ -1248,20 +1609,14 @@
 
   const originalSwitch = window.switchModalTab;
   window.switchModalTab = function (tabName) {
-    if (typeof originalSwitch === 'function') {
-      originalSwitch(tabName);
-    }
+    if (typeof originalSwitch === 'function') originalSwitch(tabName);
 
     const tipsBtn = document.getElementById('mtab-tips');
     const tipsContent = document.getElementById('mcontent-tips');
 
     if (tabName === 'tips') {
-      if (tipsContent) {
-        tipsContent.classList.remove('hidden');
-      }
-      if (tipsBtn && typeof applyTabCapsuleState === 'function') {
-        applyTabCapsuleState(tipsBtn);
-      }
+      if (tipsContent) tipsContent.classList.remove('hidden');
+      if (tipsBtn && typeof applyTabCapsuleState === 'function') applyTabCapsuleState(tipsBtn);
       window.loadMatchTipsTab();
     } else if (tipsContent) {
       tipsContent.classList.add('hidden');
