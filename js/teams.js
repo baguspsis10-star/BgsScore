@@ -483,6 +483,8 @@ function renderExactScreenshotSquadUI(coach, players, container) {
     { name: 'Forward', label: 'Penyerang' }
   ];
 
+  const safeTeamName = String(currentOpenTeam?.teamName || '').replace(/'/g, "\\'");
+
   posCategories.forEach(cat => {
     const catPlayers = players.filter(p => p.category === cat.name);
     if (catPlayers.length === 0) return;
@@ -492,8 +494,10 @@ function renderExactScreenshotSquadUI(coach, players, container) {
 
     const rowsHtml = catPlayers.map(p => {
       const safeName = String(p.name || '').replace(/'/g, "\\'");
+      const safeCountry = String(p.country || '').replace(/'/g, "\\'");
       return `
-        <div class="flex items-center justify-between gap-2 py-2.5 px-3.5 hover:bg-white/[0.03] transition">
+        <div onclick="openPlayerDetail({ id: '${p.id}', name: '${safeName}', jersey: '${p.jersey}', position: '${cat.label}', country: '${safeCountry}', age: '${p.age}', teamName: '${safeTeamName}' }, event)"
+          class="flex items-center justify-between gap-2 py-2.5 px-3.5 hover:bg-white/[0.04] transition cursor-pointer">
           <div class="flex items-center gap-3 min-w-0 flex-1">
             <div class="relative shrink-0">
               <div class="w-10 h-10 rounded-full bg-[#1a2130] border border-white/[0.08] overflow-hidden flex items-center justify-center">

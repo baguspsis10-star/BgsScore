@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + CAPSULE TABS + AUTO-SYNC + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + CAPSULE TABS + AUTO-SYNC + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER + PLAYER DETAIL)
 
 let globalModalZIndex = 50;
 let modalCountdownTimer = null;
@@ -25,9 +25,10 @@ function getNextZIndex() {
 function checkResetZIndex() {
   const detailHidden = document.getElementById('detail-modal')?.classList.contains('hidden');
   const teamHidden = document.getElementById('team-detail-modal')?.classList.contains('hidden');
+  const playerHidden = document.getElementById('player-detail-modal')?.classList.contains('hidden') ?? true;
   const leagueHidden = document.getElementById('league-modal')?.classList.contains('hidden');
   const settingsHidden = document.getElementById('settings-modal')?.classList.contains('hidden');
-  if (detailHidden && teamHidden && leagueHidden && settingsHidden) {
+  if (detailHidden && teamHidden && playerHidden && leagueHidden && settingsHidden) {
     globalModalZIndex = 50;
   }
 }
@@ -2458,7 +2459,7 @@ function renderModalCompleteData(data, leagueId) {
 
   document.getElementById('mcontent-summary').innerHTML = predictPanelHtml + eventsTimelineHtml;
 
-  // ROSTERS / LINEUP (FULL SCREEN + LAPANGAN vs DAFTAR TEKS)
+  // ROSTERS / LINEUP (FULL SCREEN + LAPANGAN vs DAFTAR TEKS + KLIK DETAIL PEMAIN)
   const rosters = data.rosters || [];
   let lineupHtml = '';
 
@@ -2489,6 +2490,17 @@ function renderModalCompleteData(data, leagueId) {
     const awayStartersCount = awayData.gk.length + awayData.def.length + awayData.mid.length + awayData.fwd.length;
 
     if (homeStartersCount > 0 && awayStartersCount > 0) {
+      const buildPlayerClickAttr = (p, teamLabel = '') => {
+        const pId = p.athlete?.id || '';
+        const pName = String(p.athlete?.fullName || p.athlete?.displayName || p.athlete?.shortName || 'Pemain').replace(/'/g, "\\'");
+        const pos = String(p.position?.displayName || p.position?.name || p.position?.abbreviation || '').replace(/'/g, "\\'");
+        const safeClub = String(teamLabel || '').replace(/'/g, "\\'");
+        const ev = pId && playerEventsMap[String(pId)]
+          ? JSON.stringify(playerEventsMap[String(pId)]).replace(/"/g, '&quot;')
+          : 'null';
+        return `onclick="openPlayerDetail({ id: '${pId}', name: '${pName}', jersey: '${p.jersey || ''}', position: '${pos}', teamName: '${safeClub}', matchEvents: ${ev} }, event)"`;
+      };
+
       const getPlayerBadgeHtml = (athleteId) => {
         if (!athleteId) return '';
         const ev = playerEventsMap[String(athleteId)];
@@ -2521,7 +2533,7 @@ function renderModalCompleteData(data, leagueId) {
         return badges ? `<span class="inline-flex items-center gap-1 shrink-0">${badges}</span>` : '';
       };
 
-      const renderPlayerRow = (players, borderColor = 'border-emerald-400') => {
+      const renderPlayerRow = (players, borderColor = 'border-emerald-400', teamLabel = '') => {
         if (!players || players.length === 0) return '';
         return `
           <div class="flex items-center justify-around w-full px-1 z-10 my-1.5 gap-1">
@@ -2533,9 +2545,9 @@ function renderModalCompleteData(data, leagueId) {
               const badgeHtml = getPlayerBadgeHtml(pId);
 
               return `
-                <div class="flex flex-col items-center group relative cursor-pointer flex-1 min-w-0 max-w-[74px] sm:max-w-[92px]">
+                <div ${buildPlayerClickAttr(p, teamLabel)} class="flex flex-col items-center group relative cursor-pointer flex-1 min-w-0 max-w-[74px] sm:max-w-[92px]">
                   <div class="relative shrink-0">
-                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 ${borderColor} bg-[#1a2130] overflow-hidden flex items-center justify-center">
+                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 ${borderColor} bg-[#1a2130] overflow-hidden flex items-center justify-center group-hover:scale-105 transition-transform">
                       <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" class="w-full h-full object-cover object-top scale-110" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
                     </div>
                     <span class="absolute -top-1 -right-1 bg-[#0b0e14] text-white font-black text-[8px] px-1 rounded-full z-10 border border-white/10">${jersey}</span>${badgeHtml}
@@ -2552,7 +2564,7 @@ function renderModalCompleteData(data, leagueId) {
         const maxSubs = Math.max(homeSubs.length, awaySubs.length);
         let subRowsHtml = '';
 
-        const renderSubItem = (p) => {
+        const renderSubItem = (p, teamLabel = '') => {
           if (!p) return `<div class="flex-1"></div>`;
           const pId = p.athlete?.id || '';
           const pFullName = p.athlete?.fullName || p.athlete?.displayName || 'Pemain';
@@ -2561,7 +2573,7 @@ function renderModalCompleteData(data, leagueId) {
           const badgeHtml = getPlayerBadgeHtml(pId);
 
           return `
-            <div class="flex items-center gap-2 py-2 px-0.5 min-w-0 flex-1">
+            <div ${buildPlayerClickAttr(p, teamLabel)} class="flex items-center gap-2 py-2 px-1 min-w-0 flex-1 cursor-pointer hover:bg-white/[0.04] rounded-lg transition">
               <div class="relative shrink-0">
                 <div class="w-8 h-8 rounded-full bg-[#1a2130] overflow-hidden border border-white/[0.08] flex items-center justify-center">
                   <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" class="w-full h-full object-cover object-top scale-110" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
@@ -2580,8 +2592,8 @@ function renderModalCompleteData(data, leagueId) {
         for (let i = 0; i < maxSubs; i++) {
           subRowsHtml += `
             <div class="flex items-center border-b border-white/[0.05] last:border-b-0">
-              <div class="w-1/2 pr-2 border-r border-white/[0.06]">${renderSubItem(homeSubs[i])}</div>
-              <div class="w-1/2 pl-2">${renderSubItem(awaySubs[i])}</div>
+              <div class="w-1/2 pr-2 border-r border-white/[0.06]">${renderSubItem(homeSubs[i], home.team.displayName)}</div>
+              <div class="w-1/2 pl-2">${renderSubItem(awaySubs[i], away.team.displayName)}</div>
             </div>
           `;
         }
@@ -2601,7 +2613,7 @@ function renderModalCompleteData(data, leagueId) {
         const maxRows = Math.max(homeList.length, awayList.length);
         let rows = '';
 
-        const renderTextPlayerCell = (p, accentColor) => {
+        const renderTextPlayerCell = (p, accentColor, teamLabel = '') => {
           if (!p) return `<div class="py-1.5"></div>`;
           const pId = p.athlete?.id || '';
           const pName = p.athlete?.fullName || p.athlete?.displayName || p.athlete?.shortName || 'Pemain';
@@ -2610,7 +2622,7 @@ function renderModalCompleteData(data, leagueId) {
           const inlineBadges = getInlineTextBadgeHtml(pId);
 
           return `
-            <div class="flex items-center justify-between gap-1.5 py-2 px-0.5">
+            <div ${buildPlayerClickAttr(p, teamLabel)} class="flex items-center justify-between gap-1.5 py-2 px-1 cursor-pointer hover:bg-white/[0.04] rounded-lg transition">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-[10.5px] font-bold ${accentColor} tabular-nums w-5 shrink-0">${jersey}</span>
                 <span class="text-[11px] font-bold text-slate-200 truncate" title="${pName}">${pName}</span>
@@ -2624,8 +2636,8 @@ function renderModalCompleteData(data, leagueId) {
         for (let i = 0; i < maxRows; i++) {
           rows += `
             <div class="grid grid-cols-2 border-b border-white/[0.05] last:border-b-0">
-              <div class="pr-2 border-r border-white/[0.06]">${renderTextPlayerCell(homeList[i], 'text-slate-400')}</div>
-              <div class="pl-2">${renderTextPlayerCell(awayList[i], 'text-emerald-400')}</div>
+              <div class="pr-2 border-r border-white/[0.06]">${renderTextPlayerCell(homeList[i], 'text-slate-400', home.team.displayName)}</div>
+              <div class="pl-2">${renderTextPlayerCell(awayList[i], 'text-emerald-400', away.team.displayName)}</div>
             </div>
           `;
         }
@@ -2683,17 +2695,17 @@ function renderModalCompleteData(data, leagueId) {
               <div class="pitch-penalty-box-bottom"></div>
 
               <div class="flex-1 flex flex-col justify-around z-10">
-                ${renderPlayerRow(homeData.gk, 'border-sky-400')}
-                ${renderPlayerRow(homeData.def, 'border-sky-400')}
-                ${renderPlayerRow(homeData.mid, 'border-sky-400')}
-                ${renderPlayerRow(homeData.fwd, 'border-sky-400')}
+                ${renderPlayerRow(homeData.gk, 'border-sky-400', home.team.displayName)}
+                ${renderPlayerRow(homeData.def, 'border-sky-400', home.team.displayName)}
+                ${renderPlayerRow(homeData.mid, 'border-sky-400', home.team.displayName)}
+                ${renderPlayerRow(homeData.fwd, 'border-sky-400', home.team.displayName)}
               </div>
 
               <div class="flex-1 flex flex-col justify-around z-10">
-                ${renderPlayerRow(awayData.fwd, 'border-emerald-400')}
-                ${renderPlayerRow(awayData.mid, 'border-emerald-400')}
-                ${renderPlayerRow(awayData.def, 'border-emerald-400')}
-                ${renderPlayerRow(awayData.gk, 'border-emerald-400')}
+                ${renderPlayerRow(awayData.fwd, 'border-emerald-400', away.team.displayName)}
+                ${renderPlayerRow(awayData.mid, 'border-emerald-400', away.team.displayName)}
+                ${renderPlayerRow(awayData.def, 'border-emerald-400', away.team.displayName)}
+                ${renderPlayerRow(awayData.gk, 'border-emerald-400', away.team.displayName)}
               </div>
             </div>
 
