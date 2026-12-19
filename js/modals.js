@@ -1719,12 +1719,11 @@ async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) 
   const loading = document.getElementById('modal-loading');
   const container = document.getElementById('modal-data-container');
   const flag = typeof getLeagueFlag === 'function' ? getLeagueFlag(leagueId) : '⚽';
-  
-  if (!isSilent && typeof closeTeamModal === 'function') {
-    closeTeamModal();
-  }
 
-  modal.style.zIndex = getNextZIndex();
+  if (!isSilent) {
+    if (typeof closeTeamModal === 'function') closeTeamModal();
+    modal.style.zIndex = getNextZIndex();
+  }
   document.getElementById('modal-league-name').innerText = `${flag ? flag + ' ' : ''}${leagueName}`;
 
   modal.classList.remove('hidden');
@@ -2825,6 +2824,7 @@ function switchModalTab(tabName) {
 
 function closeModal() {
   stopModalCountdown();
+  if (typeof closePlayerDetail === 'function') closePlayerDetail();
   currentOpenModal = null;
   currentModalMatchSnapshot = null;
   currentPosterMatchData = null;
