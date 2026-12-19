@@ -1,5 +1,6 @@
 // ============================================================
-// BGS SCOREHUB - REALISTIC MULTI-FACTOR TIPS MODULE v11 (LOCKED + 5L CORNERS/CARDS)
+// BGS SCOREHUB - REALISTIC MULTI-FACTOR TIPS MODULE v12
+// (LOCKED + 5L CORNERS/CARDS + AUTO-SCROLL FILTER PILLS)
 // ============================================================
 
 (function () {
@@ -668,7 +669,6 @@
       eventRefs.push({ id: sid, league: slug || leagueId || 'eng.1' });
     };
 
-    // Prioritas 1: dari summary.lastFiveGames
     if (lastFiveEntry && Array.isArray(lastFiveEntry.events)) {
       lastFiveEntry.events.slice(0, 6).forEach(evt => {
         const slug = evt.league?.slug || evt.competitions?.[0]?.league?.slug || leagueId;
@@ -676,7 +676,6 @@
       });
     }
 
-    // Prioritas 2: fallback dari schedule tim jika kurang dari 5
     if (eventRefs.length < 5) {
       const tryLeagues = Array.from(new Set([leagueId, 'all', 'eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1'].filter(Boolean)));
       for (const lId of tryLeagues.slice(0, 3)) {
@@ -1262,9 +1261,9 @@
       { id: 'cards', label: 'Kartu Kuning' }
     ];
     return `
-      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+      <div id="tips-filter-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 scroll-smooth">
         ${filters.map(f => `
-          <button onclick="window.setTipsFilter('${f.id}')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition border ${
+          <button data-filter-id="${f.id}" onclick="window.setTipsFilter('${f.id}')" class="px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap transition border ${
             currentTipsFilter === f.id
               ? 'bg-slate-100 text-[#0b0e14] border-slate-100'
               : 'bg-[#11151d] text-slate-400 border-white/[0.07] hover:text-slate-100'
@@ -1272,6 +1271,26 @@
         `).join('')}
       </div>
     `;
+  }
+
+  function scrollActiveFilterIntoView(prevScrollLeft) {
+    const bar = document.getElementById('tips-filter-bar');
+    if (!bar) return;
+
+    if (typeof prevScrollLeft === 'number') {
+      bar.scrollLeft = prevScrollLeft;
+    }
+
+    const activeBtn = bar.querySelector(`[data-filter-id="${currentTipsFilter}"]`);
+    if (!activeBtn) return;
+
+    const targetLeft = activeBtn.offsetLeft - (bar.clientWidth / 2) + (activeBtn.offsetWidth / 2);
+    const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
+    const clamped = Math.max(0, Math.min(targetLeft, maxScroll));
+
+    requestAnimationFrame(() => {
+      bar.scrollTo({ left: clamped, behavior: 'smooth' });
+    });
   }
 
   function renderSplitGrid(leftLabel, leftOdds, leftProb, rightLabel, rightOdds, rightProb) {
@@ -1314,6 +1333,8 @@
   function renderTipsContent() {
     const container = document.getElementById('mcontent-tips');
     if (!container || !currentTipsData) return;
+
+    const prevScrollLeft = document.getElementById('tips-filter-bar')?.scrollLeft ?? 0;
     const d = currentTipsData;
     const mp = d.marketPicks || {};
 
@@ -1464,6 +1485,8 @@
         Model multi-faktor (Form 5L, Klasemen, Odds, H2H & Boxscore 5L) · Semua pasaran terkunci otomatis.
       </p>
     `;
+
+    scrollActiveFilterIntoView(prevScrollLeft);
   }
 
   // ---------- PUBLIC ENTRYPOINTS ----------
@@ -1535,7 +1558,6 @@
         aStats = extractWeightedFromLastFive(aEntry, aEntry?.team?.id || ctx.awayId);
       }
 
-      // Ambil form gol (jika kurang) + riwayat boxscore 5 laga untuk sudut & kartu secara paralel
       const [sh, sa, hBoxStats, aBoxStats] = await Promise.all([
         hStats ? Promise.resolve(hStats) : fetchTeamGoalStats(ctx.leagueId, ctx.homeId, ctx.eventId),
         aStats ? Promise.resolve(aStats) : fetchTeamGoalStats(ctx.leagueId, ctx.awayId, ctx.eventId),
