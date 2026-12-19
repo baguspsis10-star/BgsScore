@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (FOTMOB OBSIDIAN STYLE + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + FULL SCREEN + ANALYZER)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + FULL SCREEN + ANALYZER)
 
 let globalModalZIndex = 50;
 
@@ -42,6 +42,36 @@ function getAudioContext() {
     globalAudioCtx.resume();
   }
   return globalAudioCtx;
+}
+
+function ensureModalMotionStyles() {
+  if (document.getElementById('bgs-modal-motion-css')) return;
+  const style = document.createElement('style');
+  style.id = 'bgs-modal-motion-css';
+  style.textContent = `
+    @keyframes bgsTabFadeIn {
+      0% { opacity: 0; transform: translateY(6px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bgsEventPop {
+      0% { opacity: 0; transform: translateY(10px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .bgs-tab-enter {
+      animation: bgsTabFadeIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .bgs-event-row {
+      opacity: 0;
+      animation: bgsEventPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function formatCleanClock(rawClock) {
+  if (!rawClock) return "0'";
+  const cleaned = String(rawClock).replace(/'/g, '').trim();
+  return `${cleaned}'`;
 }
 
 // ==========================================
@@ -700,10 +730,10 @@ function updatePinButtonStateInModal(eventId) {
   const btn = document.getElementById('btn-pin-floating-match');
   if (!btn) return;
   const pinned = isMatchPinnedFloat(eventId);
-  btn.className = `w-8 h-8 rounded-full border flex items-center justify-center transition ${
+  btn.className = `w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
     pinned
-      ? 'bg-amber-500/20 border-amber-400/50 text-amber-400'
-      : 'bg-white/[0.06] border-white/[0.08] text-slate-300 hover:bg-white/[0.12] hover:text-white'
+      ? 'bg-amber-500/20 border-amber-400/40 text-amber-400'
+      : 'bg-white/[0.06] border-white/[0.08] text-slate-200 hover:bg-white/[0.14] hover:text-emerald-400'
   }`;
   btn.title = pinned
     ? `Lepas Sematan (${pinnedFloatMatches.length}/${MAX_PINNED_FLOAT_MATCHES})`
@@ -879,6 +909,7 @@ function makeElementDraggable(el) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  ensureModalMotionStyles();
   if (pinnedFloatMatches.length) renderFloatingMatchWidget();
 });
 
@@ -1774,9 +1805,11 @@ function parseClockMinute(clockStr) {
 }
 
 // ==========================================
-// RENDER KOMPLIT ISI DETAIL PERTANDINGAN (FOTMOB OBSIDIAN STYLE)
+// RENDER KOMPLIT ISI DETAIL PERTANDINGAN (OBSIDIAN BOLD STYLE)
 // ==========================================
 function renderModalCompleteData(data, leagueId) {
+  ensureModalMotionStyles();
+
   const header = data.header?.competitions?.[0];
   if (!header) return;
 
@@ -1831,27 +1864,27 @@ function renderModalCompleteData(data, leagueId) {
     if (weatherObj.condition) weather += `, ${weatherObj.condition}`;
   }
 
-  // Kartu Info Pertandingan Ringkas (ala FotMob)
+  // Kartu Info Pertandingan Ringkas
   const matchInfoCardHtml = `
-    <div class="bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden mt-3">
-      <div class="px-3.5 py-2.5 border-b border-white/[0.06]">
-        <h4 class="text-xs font-extrabold text-white">Info pertandingan</h4>
+    <div class="bg-[#121824] border border-white/[0.07] rounded-2xl overflow-hidden mt-3 shadow-[0_8px_24px_rgba(0,0,0,0.28)]">
+      <div class="px-4 py-2.5 border-b border-white/[0.06]">
+        <h4 class="text-xs font-extrabold tracking-wide uppercase text-white">Info pertandingan</h4>
       </div>
       <div class="divide-y divide-white/[0.05] text-xs">
-        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+        <div class="flex items-center justify-between gap-3 px-4 py-2.5">
           <span class="text-slate-400 flex items-center gap-2 shrink-0"><i class="fa-solid fa-location-dot w-4 text-center text-slate-500"></i>Stadion</span>
           <span class="text-slate-100 font-semibold text-right truncate">${stadium}</span>
         </div>
-        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+        <div class="flex items-center justify-between gap-3 px-4 py-2.5">
           <span class="text-slate-400 flex items-center gap-2 shrink-0"><i class="fa-solid fa-user-ninja w-4 text-center text-slate-500"></i>${liga2Detail.attendance ? 'Penonton' : 'Wasit'}</span>
           <span class="text-slate-100 font-semibold text-right truncate">${liga2Detail.attendance ? attendance : referee}</span>
         </div>
-        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+        <div class="flex items-center justify-between gap-3 px-4 py-2.5">
           <span class="text-slate-400 flex items-center gap-2 shrink-0"><i class="fa-solid fa-cloud-sun w-4 text-center text-slate-500"></i>Cuaca</span>
           <span class="text-slate-100 font-semibold text-right truncate">${weather}</span>
         </div>
         ${data.liga2Detail ? `
-        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+        <div class="flex items-center justify-between gap-3 px-4 py-2.5">
           <span class="text-slate-400 flex items-center gap-2 shrink-0"><i class="fa-regular fa-clock w-4 text-center text-slate-500"></i>Kick-off</span>
           <span class="text-slate-100 font-semibold text-right truncate">${kickoffLabel || 'Belum dirilis'} ${timezoneLabel ? `(${timezoneLabel})` : ''}</span>
         </div>` : ''}
@@ -1886,14 +1919,14 @@ function renderModalCompleteData(data, leagueId) {
       if (typeText.includes('missed penalty') || typeText.includes('penalty miss') || (typeText.includes('penalty') && typeText.includes('miss'))) {
         registerPlayerEvent(p1, 'penMiss');
       } else if ((typeText.includes('goal') || typeText.includes('gol')) && !isDisallowed) {
-        const rawClockStr = String(item.clock?.displayValue || item.time || '0').replace(/'/g, '').trim();
-        const baseMinute = parseInt(rawClockStr.split('+')[0], 10) || 0;
+        const cleanClock = formatCleanClock(item.clock?.displayValue || item.time || '0');
+        const baseMinute = parseInt(cleanClock.split('+')[0], 10) || 0;
         const scorer = item.participants?.[0]?.athlete?.displayName || item.text || 'Goal';
         const isHome = item.team?.id ? String(item.team.id) === String(home.team.id) : true;
         const isOG = typeText.includes('own goal') || typeText.includes('og');
         const isPen = typeText.includes('penalty') || typeText.includes('penalti');
         
-        const goalObj = { scorer: `${scorer}${isOG ? ' (OG)' : ''}`, clock: `${rawClockStr}'` };
+        const goalObj = { scorer: `${scorer}${isOG ? ' (OG)' : ''}`, clock: cleanClock };
 
         if (isHome) homeGoals.push(goalObj);
         else awayGoals.push(goalObj);
@@ -1940,59 +1973,58 @@ function renderModalCompleteData(data, leagueId) {
 
   const safeLeagueName = rawLeagueName.replace(/'/g, "\\'");
   const isPinnedNow = isMatchPinnedFloat(resolvedEventId);
-  const statusPillClass = state === 'in'
-    ? 'bg-rose-500/20 text-rose-400 border-rose-500/35'
-    : 'bg-white/[0.06] text-slate-300 border-white/[0.08]';
 
-  // HEADER SKOR BARU (FOTMOB OBSIDIAN FLAT)
+  // HEADER SKOR OBSIDIAN BOLD
   document.getElementById('modal-score-header').innerHTML = `
-    <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-4 text-white">
-      <div class="flex items-center justify-between gap-2 mb-3">
-        <span class="text-[11px] text-slate-400 font-medium truncate">${formattedTime}</span>
+    <div class="relative overflow-hidden bg-gradient-to-b from-[#171f2e] via-[#121824] to-[#0e131d] border border-white/[0.08] rounded-2xl p-4 text-white shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
+      <div class="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 w-56 h-24 rounded-full bg-emerald-500/12 blur-2xl"></div>
+
+      <div class="relative flex items-center justify-between gap-2 mb-3.5">
+        <span class="text-[10.5px] tracking-wide uppercase text-slate-400 font-bold truncate">${formattedTime}</span>
         <div class="flex items-center gap-1.5 shrink-0">
           <button id="btn-share-poster-match" onclick="shareMatchPosterImage()"
-            class="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-slate-300 hover:text-sky-400 flex items-center justify-center transition"
+            class="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.08] text-slate-200 hover:text-sky-400 flex items-center justify-center transition-colors"
             title="Bagikan Poster Skor">
-            <i class="fa-solid fa-image text-xs"></i>
+            <i class="fa-solid fa-image text-[11px]"></i>
           </button>
           <button id="btn-pin-floating-match" onclick="pinFloatingMatch('${leagueId}', '${resolvedEventId}', '${safeLeagueName}')"
-            class="w-8 h-8 rounded-full border flex items-center justify-center transition ${
+            class="w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
               isPinnedNow
-                ? 'bg-amber-500/20 border-amber-400/50 text-amber-400'
-                : 'bg-white/[0.06] border-white/[0.08] text-slate-300 hover:bg-white/[0.12] hover:text-emerald-400'
+                ? 'bg-amber-500/20 border-amber-400/40 text-amber-400'
+                : 'bg-white/[0.06] border-white/[0.08] text-slate-200 hover:bg-white/[0.14] hover:text-emerald-400'
             }"
             title="${isPinnedNow ? `Lepas Sematan (${pinnedFloatMatches.length}/${MAX_PINNED_FLOAT_MATCHES})` : 'Apungkan Skor'}">
-            <i class="fa-solid fa-thumbtack text-xs"></i>
+            <i class="fa-solid fa-thumbtack text-[11px]"></i>
           </button>
         </div>
       </div>
 
-      <div class="flex items-center justify-between gap-2">
+      <div class="relative flex items-center justify-between gap-2">
         <div onclick="openTeamDetail('${leagueId}', '${home.team.id}', '${home.team.displayName.replace(/'/g, "\\'")}')" class="flex flex-col items-center gap-2 w-[34%] text-center cursor-pointer group">
-          <div class="w-14 h-14 bg-[#1a2130] rounded-2xl p-2 border border-white/[0.08] flex items-center justify-center group-hover:border-white/20 transition overflow-hidden">
-            <img src="${homeLogo}" loading="lazy" class="w-10 h-10 object-contain" alt="">
-          </div>
-          <span class="font-bold text-xs text-slate-100 leading-tight flex items-center justify-center gap-1 max-w-full">
+          <img src="${homeLogo}" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.5)] group-hover:scale-105 transition-transform duration-200" alt="">
+          <span class="font-extrabold text-[12px] tracking-tight text-white leading-tight flex items-center justify-center gap-1 max-w-full">
             <span class="truncate">${home.team.shortDisplayName || home.team.displayName}</span>
             ${isTeamFavorite(home.team.id) ? '<i class="fa-solid fa-star text-amber-400 text-[9px] shrink-0"></i>' : ''}
           </span>
         </div>
 
         <div class="text-center w-[32%] flex flex-col items-center justify-center">
-          <div class="text-3xl font-black tracking-tight text-white tabular-nums flex items-center justify-center gap-2">
+          <div class="text-[34px] leading-none font-black tracking-tight text-white tabular-nums flex items-center justify-center gap-2 drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
             <span>${state === 'pre' ? 'VS' : (home.score ?? '0')}</span>
-            ${state !== 'pre' ? `<span class="text-slate-600 text-xl font-bold">-</span><span>${away.score ?? '0'}</span>` : ''}
+            ${state !== 'pre' ? `<span class="text-slate-500 text-2xl font-bold">-</span><span>${away.score ?? '0'}</span>` : ''}
           </div>
-          <span class="mt-2 px-2.5 py-0.5 rounded-full border text-[10px] font-bold tabular-nums ${statusPillClass}">
+          <span class="mt-2.5 px-3 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wider tabular-nums ${
+            state === 'in'
+              ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 animate-pulse'
+              : 'bg-white/[0.06] text-slate-300 border-white/[0.08]'
+          }">
             ${state === 'in' ? (header.status?.type?.shortDetail || 'LIVE') : (state === 'pre' ? 'Belum mulai' : statusDetail)}
           </span>
         </div>
 
         <div onclick="openTeamDetail('${leagueId}', '${away.team.id}', '${away.team.displayName.replace(/'/g, "\\'")}')" class="flex flex-col items-center gap-2 w-[34%] text-center cursor-pointer group">
-          <div class="w-14 h-14 bg-[#1a2130] rounded-2xl p-2 border border-white/[0.08] flex items-center justify-center group-hover:border-white/20 transition overflow-hidden">
-            <img src="${awayLogo}" loading="lazy" class="w-10 h-10 object-contain" alt="">
-          </div>
-          <span class="font-bold text-xs text-slate-100 leading-tight flex items-center justify-center gap-1 max-w-full">
+          <img src="${awayLogo}" loading="lazy" class="w-12 h-12 sm:w-14 sm:h-14 object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.5)] group-hover:scale-105 transition-transform duration-200" alt="">
+          <span class="font-extrabold text-[12px] tracking-tight text-white leading-tight flex items-center justify-center gap-1 max-w-full">
             <span class="truncate">${away.team.shortDisplayName || away.team.displayName}</span>
             ${isTeamFavorite(away.team.id) ? '<i class="fa-solid fa-star text-amber-400 text-[9px] shrink-0"></i>' : ''}
           </span>
@@ -2003,7 +2035,7 @@ function renderModalCompleteData(data, leagueId) {
     </div>
   `;
 
-  // STATISTIK MATCH (FOTMOB CLEAN STYLE)
+  // STATISTIK MATCH
   const boxscoreTeams = data.boxscore?.teams || [];
   const homeBox = boxscoreTeams.find(t => String(t.team?.id) === String(home.team?.id));
   const awayBox = boxscoreTeams.find(t => String(t.team?.id) === String(away.team?.id));
@@ -2085,7 +2117,7 @@ function renderModalCompleteData(data, leagueId) {
   let statsBlockHtml = '';
   if (state === 'pre') {
     statsBlockHtml = `
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl p-8 text-center">
+      <div class="bg-[#121824] border border-white/[0.07] rounded-2xl p-8 text-center">
         <i class="fa-solid fa-chart-simple text-2xl text-slate-600 mb-2 block"></i>
         <h4 class="text-xs font-bold text-slate-200">Statistik Belum Tersedia</h4>
         <p class="text-[11px] text-slate-400 mt-1">Akan tampil otomatis saat pertandingan dimulai.</p>
@@ -2139,13 +2171,13 @@ function renderModalCompleteData(data, leagueId) {
 
     statsBlockHtml = `
       ${liveAttackHtml}
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden">
+      <div class="bg-[#121824] border border-white/[0.07] rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.28)]">
         <div class="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
           <div class="flex items-center gap-1.5 min-w-0 max-w-[36%]">
             <span class="w-2 h-2 rounded-full bg-slate-200 shrink-0"></span>
             <span class="text-[11px] font-bold text-slate-200 truncate">${home.team.shortDisplayName || home.team.displayName}</span>
           </div>
-          <h3 class="text-xs font-extrabold text-white">Statistik</h3>
+          <h3 class="text-xs font-extrabold tracking-wide uppercase text-white">Statistik</h3>
           <div class="flex items-center justify-end gap-1.5 min-w-0 max-w-[36%]">
             <span class="text-[11px] font-bold text-slate-200 truncate">${away.team.shortDisplayName || away.team.displayName}</span>
             <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
@@ -2176,7 +2208,7 @@ function renderModalCompleteData(data, leagueId) {
       )
     : '';
 
-  // TIMELINE EVENTS SUMMARY (CLEAN FOTMOB LIST)
+  // TIMELINE EVENTS SUMMARY (SIMETRIS ELEGAN + ANIMASI STAGGER)
   let eventsTimelineHtml = '';
   if (rawEvents && rawEvents.length > 0) {
     const validEvents = rawEvents.filter(item => {
@@ -2201,11 +2233,12 @@ function renderModalCompleteData(data, leagueId) {
       return parseClockMinute(b.clock?.displayValue || b.time) - parseClockMinute(a.clock?.displayValue || a.time);
     });
 
-    const timelineItems = sortedEvents.map(item => {
-      const clock = item.clock?.displayValue || item.time || "0'";
+    const timelineItems = sortedEvents.map((item, idx) => {
+      const clock = formatCleanClock(item.clock?.displayValue || item.time);
       const isHomeEvent = item.team?.id ? String(item.team.id) === String(home.team.id) : true;
       const typeText = (item.type?.text || item.text || '').toLowerCase();
       const rawText = (item.text || '').toLowerCase();
+      const delayMs = Math.min(idx * 45, 450);
 
       const getPlayerName = (pIdx = 0) => {
         if (item.participants?.[pIdx]?.athlete) {
@@ -2224,32 +2257,36 @@ function renderModalCompleteData(data, leagueId) {
 
       if (isPenMiss || isDisallowed || typeText.includes('var')) {
         const player = getPlayerName(0);
-        iconHtml = `<span class="w-6 h-6 rounded-full bg-white/[0.06] flex items-center justify-center shrink-0"><i class="fa-solid ${isPenMiss ? 'fa-circle-xmark text-rose-400' : 'fa-tv text-amber-400'} text-[10px]"></i></span>`;
-        contentHtml = `<div class="min-w-0"><div class="text-xs font-bold text-slate-200 truncate">${player}</div><div class="text-[10px] text-slate-400">${isPenMiss ? 'Penalti gagal' : 'Gol dianulir (VAR)'}</div></div>`;
+        iconHtml = `<span class="w-7 h-7 rounded-full ${isPenMiss ? 'bg-rose-500/15 ring-1 ring-rose-500/35 text-rose-400' : 'bg-amber-500/15 ring-1 ring-amber-500/35 text-amber-400'} flex items-center justify-center shrink-0"><i class="fa-solid ${isPenMiss ? 'fa-circle-xmark' : 'fa-tv'} text-[11px]"></i></span>`;
+        contentHtml = `<div class="min-w-0"><div class="text-[11.5px] font-bold text-slate-100 leading-tight truncate">${player}</div><div class="text-[9.5px] text-slate-400 font-semibold">${isPenMiss ? 'Penalti gagal' : 'VAR'}</div></div>`;
       } else if (typeText.includes('goal') || typeText.includes('gol')) {
         const scorer = getPlayerName(0);
-        iconHtml = `<span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-futbol text-[11px]"></i></span>`;
-        contentHtml = `<div class="min-w-0"><div class="text-xs font-extrabold text-white truncate">${scorer}</div><div class="text-[10px] text-emerald-400 font-semibold">Gol</div></div>`;
+        const isPen = typeText.includes('penalty') || typeText.includes('penalti');
+        const isOG = typeText.includes('own goal') || typeText.includes('og');
+        iconHtml = `<span class="w-7 h-7 rounded-full bg-emerald-500/20 ring-1 ring-emerald-400/45 text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.28)] flex items-center justify-center shrink-0"><i class="fa-solid fa-futbol text-[11px]"></i></span>`;
+        contentHtml = `<div class="min-w-0"><div class="text-[12px] font-extrabold text-white leading-tight truncate">${scorer}</div>${(isPen || isOG) ? `<div class="text-[9.5px] text-emerald-400 font-bold">${isOG ? 'OG' : 'Penalti'}</div>` : ''}</div>`;
       } else if (typeText.includes('sub') || typeText.includes('substitution')) {
         const pIn = getPlayerName(0);
         const pOut = getPlayerName(1);
-        iconHtml = `<span class="w-6 h-6 rounded-full bg-white/[0.06] flex items-center justify-center shrink-0"><i class="fa-solid fa-right-left text-[10px] text-slate-300"></i></span>`;
-        contentHtml = `<div class="min-w-0"><div class="text-xs font-bold text-emerald-400 truncate">${pIn}</div><div class="text-[10.5px] text-slate-400 truncate">${pOut}</div></div>`;
+        iconHtml = `<span class="w-7 h-7 rounded-full bg-white/[0.06] ring-1 ring-white/[0.12] text-slate-300 flex items-center justify-center shrink-0"><i class="fa-solid fa-right-left text-[10px]"></i></span>`;
+        contentHtml = `<div class="min-w-0"><div class="text-[11.5px] font-bold text-emerald-400 leading-tight truncate">${pIn}</div><div class="text-[10px] text-slate-400 leading-tight truncate mt-0.5">${pOut}</div></div>`;
       } else if (typeText.includes('card') || typeText.includes('kartu')) {
         const isRed = typeText.includes('red') || typeText.includes('merah');
         const player = getPlayerName(0);
-        iconHtml = `<span class="w-6 h-6 rounded-full bg-white/[0.06] flex items-center justify-center shrink-0"><span class="w-2.5 h-3.5 ${isRed ? 'bg-rose-500' : 'bg-amber-400'} rounded-[2px]"></span></span>`;
-        contentHtml = `<div class="text-xs font-bold text-slate-200 truncate">${player}</div>`;
+        iconHtml = `<span class="w-7 h-7 rounded-full ${isRed ? 'bg-rose-500/15 ring-1 ring-rose-500/35' : 'bg-amber-500/12 ring-1 ring-amber-400/30'} flex items-center justify-center shrink-0"><span class="w-2.5 h-3.5 ${isRed ? 'bg-rose-500' : 'bg-amber-400'} rounded-[2px] shadow-sm"></span></span>`;
+        contentHtml = `<div class="text-[11.5px] font-bold text-slate-100 leading-tight truncate">${player}</div>`;
       } else {
         return '';
       }
 
       return `
-        <div class="grid grid-cols-[1fr_42px_1fr] items-center gap-2 py-2.5 px-3.5">
+        <div class="bgs-event-row relative grid grid-cols-[1fr_50px_1fr] items-center gap-1.5 py-2.5 px-3 hover:bg-white/[0.025] transition-colors" style="animation-delay: ${delayMs}ms;">
           <div class="flex items-center justify-end gap-2 text-right min-w-0">
             ${isHomeEvent ? `${contentHtml}${iconHtml}` : ''}
           </div>
-          <div class="text-center text-[11px] font-bold text-slate-400 font-mono tabular-nums">${clock}</div>
+          <div class="relative z-10 flex items-center justify-center">
+            <span class="px-1.5 py-0.5 rounded-full bg-[#1a2232] border border-white/[0.1] text-[10px] font-extrabold text-slate-300 font-mono tabular-nums">${clock}</span>
+          </div>
           <div class="flex items-center justify-start gap-2 text-left min-w-0">
             ${!isHomeEvent ? `${iconHtml}${contentHtml}` : ''}
           </div>
@@ -2258,18 +2295,22 @@ function renderModalCompleteData(data, leagueId) {
     }).join('');
 
     eventsTimelineHtml = `
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden">
-        <div class="px-3.5 py-2.5 border-b border-white/[0.06]">
-          <h4 class="text-xs font-extrabold text-white">Kejadian pertandingan</h4>
+      <div class="bg-[#121824] border border-white/[0.07] rounded-2xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.3)]">
+        <div class="px-4 py-3 border-b border-white/[0.06] flex items-center justify-between">
+          <h4 class="text-xs font-extrabold tracking-wide uppercase text-white">Kejadian pertandingan</h4>
+          <span class="text-[10px] font-bold text-slate-400 tabular-nums">${sortedEvents.length} momen</span>
         </div>
-        <div class="divide-y divide-white/[0.04]">${timelineItems}</div>
+        <div class="relative py-1">
+          <div class="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-px bg-gradient-to-b from-transparent via-white/[0.1] to-transparent"></div>
+          ${timelineItems}
+        </div>
       </div>
       ${goalTimingChartHtml ? `<div class="mt-3">${goalTimingChartHtml}</div>` : ''}
       ${matchInfoCardHtml}
     `;
   } else {
     eventsTimelineHtml = `
-      <div class="bg-[#131822] border border-white/[0.07] rounded-2xl py-8 px-4 text-center">
+      <div class="bg-[#121824] border border-white/[0.07] rounded-2xl py-8 px-4 text-center">
         <p class="text-xs font-bold text-slate-300">Belum ada kejadian pertandingan.</p>
         <p class="text-[10.5px] text-slate-500 mt-1">Catatan gol, kartu, dan pergantian pemain akan muncul di sini.</p>
       </div>
@@ -2412,7 +2453,7 @@ function renderModalCompleteData(data, leagueId) {
         }
 
         return `
-          <div class="max-w-4xl mx-auto bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden mt-3">
+          <div class="max-w-4xl mx-auto bg-[#121824] border border-white/[0.07] rounded-2xl overflow-hidden mt-3">
             <div class="px-3.5 py-2.5 border-b border-white/[0.06] flex items-center justify-between">
               <span class="text-xs font-extrabold text-white">Pemain cadangan</span>
               <span class="text-[10.5px] text-slate-400">Substitutes</span>
@@ -2456,7 +2497,7 @@ function renderModalCompleteData(data, leagueId) {
         }
 
         return `
-          <div class="bg-[#131822] border border-white/[0.07] rounded-2xl overflow-hidden">
+          <div class="bg-[#121824] border border-white/[0.07] rounded-2xl overflow-hidden">
             <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-white/[0.06]">
               <span class="text-xs font-extrabold text-white">${title}</span>
               <span class="text-[10.5px] text-slate-400">${subtitle}</span>
@@ -2472,7 +2513,7 @@ function renderModalCompleteData(data, leagueId) {
 
       lineupHtml = `
         <div class="w-full space-y-3">
-          <div class="max-w-4xl mx-auto bg-[#131822] border border-white/[0.07] p-1 rounded-xl flex items-center gap-1">
+          <div class="max-w-4xl mx-auto bg-[#121824] border border-white/[0.07] p-1 rounded-xl flex items-center gap-1">
             <button id="btn-lineup-mode-pitch" onclick="switchLineupViewMode('pitch')" class="${!isTextMode ? activeToggleCls : inactiveToggleCls}">
               <i class="fa-solid fa-futbol text-[10px]"></i>
               <span>Lapangan</span>
@@ -2483,7 +2524,7 @@ function renderModalCompleteData(data, leagueId) {
             </button>
           </div>
 
-          <div class="max-w-4xl mx-auto bg-[#131822] border border-white/[0.07] px-3.5 py-2.5 rounded-2xl flex items-center justify-between text-[11px]">
+          <div class="max-w-4xl mx-auto bg-[#121824] border border-white/[0.07] px-3.5 py-2.5 rounded-2xl flex items-center justify-between text-[11px]">
             <div class="flex items-center gap-2 text-slate-100 font-bold min-w-0">
               <img src="${homeLogo}" loading="lazy" class="w-4 h-4 object-contain shrink-0">
               <span class="truncate">${home.team.shortDisplayName || home.team.displayName}</span>
@@ -2532,25 +2573,22 @@ function renderModalCompleteData(data, leagueId) {
         </div>
       `;
     } else {
-      lineupHtml = `<div class="max-w-4xl mx-auto text-center py-12 px-4 text-slate-400 bg-[#131822] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-2xl text-slate-600 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10.5px] text-slate-500">Lineup resmi belum dirilis.</p></div>`;
+      lineupHtml = `<div class="max-w-4xl mx-auto text-center py-12 px-4 text-slate-400 bg-[#121824] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-2xl text-slate-600 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10.5px] text-slate-500">Lineup resmi belum dirilis.</p></div>`;
     }
   } else {
-    lineupHtml = `<div class="max-w-4xl mx-auto text-center py-12 px-4 text-slate-400 bg-[#131822] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-2xl text-slate-600 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10.5px] text-slate-500">Lineup resmi belum dirilis.</p></div>`;
+    lineupHtml = `<div class="max-w-4xl mx-auto text-center py-12 px-4 text-slate-400 bg-[#121824] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-2xl text-slate-600 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10.5px] text-slate-500">Lineup resmi belum dirilis.</p></div>`;
   }
   document.getElementById('mcontent-lineup').innerHTML = lineupHtml;
 }
 
-// SWITCH TAB DETAIL PERTANDINGAN (UNDERLINE FOTMOB STYLE + FULL SCREEN LINEUP)
+// SWITCH TAB DETAIL PERTANDINGAN (UNDERLINE HALUS + ANIMASI FADE/SLIDE)
 function switchModalTab(tabName) {
+  ensureModalMotionStyles();
   const tabs = ['summary', 'stats', 'lineup', 'odds', 'standings', 'h2h'];
   const dataContainer = document.getElementById('modal-data-container');
 
   if (dataContainer) {
-    if (tabName === 'lineup') {
-      dataContainer.classList.add('lineup-fullscreen-mode');
-    } else {
-      dataContainer.classList.remove('lineup-fullscreen-mode');
-    }
+    dataContainer.classList.toggle('lineup-fullscreen-mode', tabName === 'lineup');
   }
 
   tabs.forEach(t => {
@@ -2558,12 +2596,18 @@ function switchModalTab(tabName) {
     const content = document.getElementById(`mcontent-${t}`);
 
     if (btn && content) {
-      if (t === tabName) {
-        btn.className = "flex-1 py-2 px-3 text-xs font-extrabold text-white border-b-2 border-emerald-500 transition whitespace-nowrap text-center";
-        content.classList.remove('hidden');
+      const isActive = t === tabName;
+      btn.className = isActive
+        ? "flex-none py-2 px-3.5 text-xs font-extrabold text-white border-b-2 border-emerald-500 whitespace-nowrap text-center bg-transparent transition-colors duration-200"
+        : "flex-none py-2 px-3.5 text-xs font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap text-center bg-transparent transition-colors duration-200";
+
+      if (isActive) {
+        content.classList.remove('hidden', 'bgs-tab-enter');
+        void content.offsetWidth;
+        content.classList.add('bgs-tab-enter');
       } else {
-        btn.className = "flex-1 py-2 px-3 text-xs font-bold text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition whitespace-nowrap text-center";
         content.classList.add('hidden');
+        content.classList.remove('bgs-tab-enter');
       }
     }
   });
