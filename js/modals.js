@@ -1,6 +1,7 @@
-// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + FULL SCREEN + ANALYZER)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER)
 
 let globalModalZIndex = 50;
+let modalCountdownTimer = null;
 
 // State analitik laga aktif (dipakai bersama oleh tab H2H, Odds, Stats, dan Summary)
 let currentMatchAnalyticsState = {
@@ -50,7 +51,7 @@ function ensureModalMotionStyles() {
   style.id = 'bgs-modal-motion-css';
   style.textContent = `
     @keyframes bgsTabFadeIn {
-      0% { opacity: 0; transform: translateY(6px); }
+      0% { opacity: 0; transform: translateY(5px); }
       100% { opacity: 1; transform: translateY(0); }
     }
     @keyframes bgsEventPop {
@@ -58,11 +59,46 @@ function ensureModalMotionStyles() {
       100% { opacity: 1; transform: translateY(0) scale(1); }
     }
     .bgs-tab-enter {
-      animation: bgsTabFadeIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: bgsTabFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     .bgs-event-row {
       opacity: 0;
       animation: bgsEventPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    /* Paksa semua tab di detail pertandingan full-screen selebar Lineup */
+    #detail-modal #modal-data-container {
+      width: 100% !important;
+      max-width: 100% !important;
+      padding-left: 8px !important;
+      padding-right: 8px !important;
+    }
+    /* Ukuran seragam untuk semua tab & hapus perbedaan ukuran saat aktif */
+    #detail-modal [id^="mtab-"] {
+      flex: 0 0 auto !important;
+      min-width: 92px !important;
+      height: 36px !important;
+      padding: 0 12px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 6px !important;
+      font-size: 12px !important;
+      line-height: 1 !important;
+      white-space: nowrap !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      transition: color 0.18s ease, border-color 0.22s ease !important;
+    }
+    #detail-modal [id^="mtab-"].bgs-mtab-active {
+      color: #ffffff !important;
+      font-weight: 800 !important;
+      border-bottom: 2px solid #10b981 !important;
+    }
+    #detail-modal [id^="mtab-"].bgs-mtab-inactive {
+      color: #94a3b8 !important;
+      font-weight: 600 !important;
+      border-bottom: 2px solid transparent !important;
     }
   `;
   document.head.appendChild(style);
@@ -72,6 +108,51 @@ function formatCleanClock(rawClock) {
   if (!rawClock) return "0'";
   const cleaned = String(rawClock).replace(/'/g, '').trim();
   return `${cleaned}'`;
+}
+
+// ==========================================
+// LIVE COUNTDOWN TIMER (SEBELUM KICK-OFF)
+// ==========================================
+function stopModalCountdown() {
+  if (modalCountdownTimer) {
+    clearInterval(modalCountdownTimer);
+    modalCountdownTimer = null;
+  }
+}
+
+function formatCountdownText(targetMs) {
+  const diff = Math.max(0, targetMs - Date.now());
+  if (diff <= 0) return 'Segera mulai';
+
+  const totalSec = Math.floor(diff / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+
+  if (days > 0) return `${days}h ${pad(hours)}j ${pad(mins)}m`;
+  return `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+}
+
+function startModalCountdown(dateIso, elementId = 'modal-match-countdown') {
+  stopModalCountdown();
+  const targetMs = new Date(dateIso).getTime();
+  if (isNaN(targetMs)) return;
+
+  const tick = () => {
+    const el = document.getElementById(elementId);
+    if (!el) {
+      stopModalCountdown();
+      return;
+    }
+    const text = formatCountdownText(targetMs);
+    el.textContent = text;
+    if (text === 'Segera mulai') stopModalCountdown();
+  };
+
+  tick();
+  modalCountdownTimer = setInterval(tick, 1000);
 }
 
 // ==========================================
@@ -1974,7 +2055,7 @@ function renderModalCompleteData(data, leagueId) {
   const safeLeagueName = rawLeagueName.replace(/'/g, "\\'");
   const isPinnedNow = isMatchPinnedFloat(resolvedEventId);
 
-  // HEADER SKOR OBSIDIAN BOLD
+  // HEADER SKOR OBSIDIAN BOLD + HITUNG MUNDUR LIVE
   document.getElementById('modal-score-header').innerHTML = `
     <div class="relative overflow-hidden bg-gradient-to-b from-[#171f2e] via-[#121824] to-[#0e131d] border border-white/[0.08] rounded-2xl p-4 text-white shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
       <div class="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 w-56 h-24 rounded-full bg-emerald-500/12 blur-2xl"></div>
@@ -2013,12 +2094,18 @@ function renderModalCompleteData(data, leagueId) {
             <span>${state === 'pre' ? 'VS' : (home.score ?? '0')}</span>
             ${state !== 'pre' ? `<span class="text-slate-500 text-2xl font-bold">-</span><span>${away.score ?? '0'}</span>` : ''}
           </div>
-          <span class="mt-2.5 px-3 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wider tabular-nums ${
+          <span class="mt-2.5 px-3 py-1 rounded-full border text-[10.5px] font-extrabold tracking-wider tabular-nums whitespace-nowrap inline-flex items-center justify-center ${
             state === 'in'
               ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 animate-pulse'
+              : state === 'pre'
+              ? 'bg-emerald-500/12 text-emerald-400 border-emerald-500/30 font-mono'
               : 'bg-white/[0.06] text-slate-300 border-white/[0.08]'
           }">
-            ${state === 'in' ? (header.status?.type?.shortDetail || 'LIVE') : (state === 'pre' ? 'Belum mulai' : statusDetail)}
+            ${state === 'in'
+              ? (header.status?.type?.shortDetail || 'LIVE')
+              : state === 'pre'
+              ? `<span id="modal-match-countdown">${formatCountdownText(new Date(header.date).getTime())}</span>`
+              : statusDetail}
           </span>
         </div>
 
@@ -2034,6 +2121,12 @@ function renderModalCompleteData(data, leagueId) {
       ${goalsHtml}
     </div>
   `;
+
+  if (state === 'pre') {
+    startModalCountdown(header.date, 'modal-match-countdown');
+  } else {
+    stopModalCountdown();
+  }
 
   // STATISTIK MATCH
   const boxscoreTeams = data.boxscore?.teams || [];
@@ -2581,39 +2674,43 @@ function renderModalCompleteData(data, leagueId) {
   document.getElementById('mcontent-lineup').innerHTML = lineupHtml;
 }
 
-// SWITCH TAB DETAIL PERTANDINGAN (UNDERLINE HALUS + ANIMASI FADE/SLIDE)
+// SWITCH TAB DETAIL PERTANDINGAN (FULLSCREEN ALL TABS + UKURAN SERAGAM + TRANSISI MULUS)
 function switchModalTab(tabName) {
   ensureModalMotionStyles();
-  const tabs = ['summary', 'stats', 'lineup', 'odds', 'standings', 'h2h'];
   const dataContainer = document.getElementById('modal-data-container');
-
   if (dataContainer) {
-    dataContainer.classList.toggle('lineup-fullscreen-mode', tabName === 'lineup');
+    dataContainer.classList.add('lineup-fullscreen-mode');
   }
 
-  tabs.forEach(t => {
-    const btn = document.getElementById(`mtab-${t}`);
-    const content = document.getElementById(`mcontent-${t}`);
+  const allTabBtns = document.querySelectorAll('#detail-modal [id^="mtab-"]');
+  const allTabContents = document.querySelectorAll('#detail-modal [id^="mcontent-"]');
 
-    if (btn && content) {
-      const isActive = t === tabName;
-      btn.className = isActive
-        ? "flex-none py-2 px-3.5 text-xs font-extrabold text-white border-b-2 border-emerald-500 whitespace-nowrap text-center bg-transparent transition-colors duration-200"
-        : "flex-none py-2 px-3.5 text-xs font-semibold text-slate-400 hover:text-slate-200 border-b-2 border-transparent whitespace-nowrap text-center bg-transparent transition-colors duration-200";
+  allTabBtns.forEach(btn => {
+    const key = btn.id.replace('mtab-', '');
+    const isActive = key === tabName;
+    btn.classList.remove('tab-pill-active', 'bgs-mtab-active', 'bgs-mtab-inactive');
+    btn.classList.add(isActive ? 'bgs-mtab-active' : 'bgs-mtab-inactive');
+    if (isActive) {
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  });
 
-      if (isActive) {
-        content.classList.remove('hidden', 'bgs-tab-enter');
-        void content.offsetWidth;
-        content.classList.add('bgs-tab-enter');
-      } else {
-        content.classList.add('hidden');
-        content.classList.remove('bgs-tab-enter');
-      }
+  allTabContents.forEach(content => {
+    const key = content.id.replace('mcontent-', '');
+    const isActive = key === tabName;
+    if (isActive) {
+      content.classList.remove('hidden', 'bgs-tab-enter');
+      void content.offsetWidth;
+      content.classList.add('bgs-tab-enter');
+    } else {
+      content.classList.add('hidden');
+      content.classList.remove('bgs-tab-enter');
     }
   });
 }
 
 function closeModal() {
+  stopModalCountdown();
   currentOpenModal = null;
   currentModalMatchSnapshot = null;
   currentPosterMatchData = null;
