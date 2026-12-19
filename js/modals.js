@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + COMPACT UNIFORM TABS + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER)
 
 let globalModalZIndex = 50;
 let modalCountdownTimer = null;
@@ -65,40 +65,72 @@ function ensureModalMotionStyles() {
       opacity: 0;
       animation: bgsEventPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
-    /* Paksa semua tab di detail pertandingan full-screen selebar Lineup */
+    /* Full screen untuk semua tab detail pertandingan */
     #detail-modal #modal-data-container {
       width: 100% !important;
       max-width: 100% !important;
       padding-left: 8px !important;
       padding-right: 8px !important;
     }
-    /* Ukuran seragam untuk semua tab & hapus perbedaan ukuran saat aktif */
+    /* Container bar tab lebih ramping */
+    #detail-modal .bgs-mtab-bar {
+      padding: 4px 6px !important;
+      gap: 4px !important;
+      align-items: center !important;
+    }
+    /* Ukuran tab lebih proporsional & matikan bug kapsul putih */
     #detail-modal [id^="mtab-"] {
+      position: relative !important;
+      z-index: 2 !important;
       flex: 0 0 auto !important;
-      min-width: 92px !important;
-      height: 36px !important;
-      padding: 0 12px !important;
+      min-width: 0 !important;
+      height: 30px !important;
+      padding: 0 11px !important;
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
-      gap: 6px !important;
-      font-size: 12px !important;
+      gap: 5px !important;
+      font-size: 11px !important;
       line-height: 1 !important;
       white-space: nowrap !important;
-      border-radius: 0 !important;
+      border-radius: 8px !important;
+      border: 1px solid transparent !important;
+      background: transparent !important;
+      background-image: none !important;
+      box-shadow: none !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      transition: color 0.18s ease, background-color 0.2s ease, border-color 0.2s ease !important;
+    }
+    #detail-modal [id^="mtab-"]::before,
+    #detail-modal [id^="mtab-"]::after {
+      content: none !important;
+      display: none !important;
+    }
+    #detail-modal [id^="mtab-"] * {
+      color: inherit !important;
       background: transparent !important;
       box-shadow: none !important;
-      transition: color 0.18s ease, border-color 0.22s ease !important;
     }
     #detail-modal [id^="mtab-"].bgs-mtab-active {
-      color: #ffffff !important;
+      color: #f8fafc !important;
       font-weight: 800 !important;
-      border-bottom: 2px solid #10b981 !important;
+      background: rgba(255, 255, 255, 0.08) !important;
+      border-color: rgba(255, 255, 255, 0.14) !important;
     }
     #detail-modal [id^="mtab-"].bgs-mtab-inactive {
       color: #94a3b8 !important;
       font-weight: 600 !important;
-      border-bottom: 2px solid transparent !important;
+      background: transparent !important;
+      border-color: transparent !important;
+    }
+    /* Badge hitung mundur elegan & gagah */
+    .bgs-countdown-badge {
+      background: linear-gradient(180deg, #1f2737 0%, #121722 100%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.18) !important;
+      color: #f1f5f9 !important;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+      letter-spacing: 0.1em !important;
     }
   `;
   document.head.appendChild(style);
@@ -2055,7 +2087,7 @@ function renderModalCompleteData(data, leagueId) {
   const safeLeagueName = rawLeagueName.replace(/'/g, "\\'");
   const isPinnedNow = isMatchPinnedFloat(resolvedEventId);
 
-  // HEADER SKOR OBSIDIAN BOLD + HITUNG MUNDUR LIVE
+  // HEADER SKOR OBSIDIAN BOLD + HITUNG MUNDUR ELEGAN
   document.getElementById('modal-score-header').innerHTML = `
     <div class="relative overflow-hidden bg-gradient-to-b from-[#171f2e] via-[#121824] to-[#0e131d] border border-white/[0.08] rounded-2xl p-4 text-white shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
       <div class="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 w-56 h-24 rounded-full bg-emerald-500/12 blur-2xl"></div>
@@ -2098,7 +2130,7 @@ function renderModalCompleteData(data, leagueId) {
             state === 'in'
               ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 animate-pulse'
               : state === 'pre'
-              ? 'bg-emerald-500/12 text-emerald-400 border-emerald-500/30 font-mono'
+              ? 'bgs-countdown-badge font-mono'
               : 'bg-white/[0.06] text-slate-300 border-white/[0.08]'
           }">
             ${state === 'in'
@@ -2674,7 +2706,7 @@ function renderModalCompleteData(data, leagueId) {
   document.getElementById('mcontent-lineup').innerHTML = lineupHtml;
 }
 
-// SWITCH TAB DETAIL PERTANDINGAN (FULLSCREEN ALL TABS + UKURAN SERAGAM + TRANSISI MULUS)
+// SWITCH TAB DETAIL PERTANDINGAN (FULLSCREEN ALL TABS + COMPACT UNIFORM + FIX BUG KAPSUL PUTIH)
 function switchModalTab(tabName) {
   ensureModalMotionStyles();
   const dataContainer = document.getElementById('modal-data-container');
@@ -2685,10 +2717,18 @@ function switchModalTab(tabName) {
   const allTabBtns = document.querySelectorAll('#detail-modal [id^="mtab-"]');
   const allTabContents = document.querySelectorAll('#detail-modal [id^="mcontent-"]');
 
+  if (allTabBtns.length && allTabBtns[0].parentElement) {
+    allTabBtns[0].parentElement.classList.add('bgs-mtab-bar');
+  }
+
   allTabBtns.forEach(btn => {
     const key = btn.id.replace('mtab-', '');
     const isActive = key === tabName;
-    btn.classList.remove('tab-pill-active', 'bgs-mtab-active', 'bgs-mtab-inactive');
+    btn.classList.remove(
+      'tab-pill-active', 'active', 'bg-white', 'text-black',
+      'text-slate-900', 'text-[#0b0e14]', 'shadow', 'shadow-sm',
+      'bgs-mtab-active', 'bgs-mtab-inactive'
+    );
     btn.classList.add(isActive ? 'bgs-mtab-active' : 'bgs-mtab-inactive');
     if (isActive) {
       btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
