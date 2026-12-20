@@ -1,5 +1,5 @@
 // LIGA 1 INDONESIA / BRI SUPER LEAGUE 2026-27
-// Sumber resmi: API iLeague melalui backend Vercel ileague-api.
+// Sumber resmi: API iLeague melalui backend Vercel ileague-api (FotMob).
 
 const LIGA1_OFFICIAL_API_BASE = 'https://ileague-api.vercel.app/api';
 const LIGA1_OFFICIAL_ID = 'idn.1';
@@ -212,10 +212,13 @@ function mapLiga1OfficialMatch(rawMatch, fallbackStatus = '') {
       : rawAwayScore;
 
   const kickoffText = rawMatch.kickoff || rawMatch.time || 'SCHEDULED';
+  const liveLabel = rawMatch.live_time || rawMatch.minute;
   const statusLabel =
     state === 'in'
-      ? rawMatch.minute
-        ? `${rawMatch.minute}'`
+      ? liveLabel
+        ? String(liveLabel).endsWith("'")
+          ? liveLabel
+          : `${liveLabel}'`
         : 'LIVE'
       : state === 'post'
       ? 'FT'
@@ -252,7 +255,7 @@ function mapLiga1OfficialMatch(rawMatch, fallbackStatus = '') {
     leagueFlag: '🇮🇩',
     leagueLogo:
       'https://upload.wikimedia.org/wikipedia/commons/e/eb/BRI_Liga_1_Logo.svg',
-    sourceUrl: rawMatch.sourceUrl || '',
+    sourceUrl: rawMatch.detail_url || rawMatch.sourceUrl || '',
     status,
     liga1Raw: rawMatch,
     competitions: [
@@ -603,8 +606,15 @@ async function refreshLiga1OfficialData() {
 // =========================================================
 
 function resolveLiga1EventTeamSide(ev, homeName, awayName) {
-  const side = String(ev.side || ev.team_side || ev.homeAway || '').toLowerCase();
+  const side = String(
+    ev.side || ev.team_side || ev.homeAway || ''
+  ).toLowerCase();
   if (side === 'home' || side === 'away') return side;
+
+  if (typeof ev.team === 'string') {
+    const teamLower = ev.team.toLowerCase().trim();
+    if (teamLower === 'home' || teamLower === 'away') return teamLower;
+  }
 
   const evTeamNorm = normalizeLiga1TeamName(
     typeof ev.team === 'object' ? ev.team?.name || ev.team?.displayName : ev.team
@@ -871,9 +881,16 @@ async function fetchLiga1MatchDetailSummary(
     fallbackEventId;
   if (!eventId) return null;
 
-  const response = await fetchLiga1OfficialApi(
-    `/match-detail?id=${encodeURIComponent(eventId)}`
-  );
+  const detailUrl =
+    cachedEvent?.liga1Raw?.detail_url ||
+    cachedEvent?.sourceUrl ||
+    '';
+
+  const query = detailUrl
+    ? `/match-detail?id=${encodeURIComponent(eventId)}&url=${encodeURIComponent(detailUrl)}`
+    : `/match-detail?id=${encodeURIComponent(eventId)}`;
+
+  const response = await fetchLiga1OfficialApi(query);
   const detail = response.data || response.match || response;
   const cachedRaw = cachedEvent?.liga1Raw || {};
 
