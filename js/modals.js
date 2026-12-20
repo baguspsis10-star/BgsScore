@@ -1,4 +1,4 @@
-// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + CAPSULE TABS + AUTO-SYNC + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER + PLAYER DETAIL + MOMENTUM)
+// MODALS & DIALOG CONTROLLER MODULE (OBSIDIAN BOLD STYLE + FULLSCREEN ALL TABS + LIVE COUNTDOWN + CAPSULE TABS + AUTO-SYNC + FLOATING TOAST + MULTI-MATCH PiP + SHARE POSTER + LINEUP TEXT/PITCH TOGGLE + ANALYZER + PLAYER DETAIL + MOMENTUM + FOTMOB BATCH PHOTOS)
 
 let globalModalZIndex = 50;
 let modalCountdownTimer = null;
@@ -2470,7 +2470,7 @@ function renderModalCompleteData(data, leagueId) {
     });
   }
 
-  // ROSTERS / LINEUP (FULL SCREEN + LAPANGAN vs DAFTAR TEKS + KLIK DETAIL PEMAIN)
+  // ROSTERS / LINEUP (FULL SCREEN + LAPANGAN vs DAFTAR TEKS + KLIK DETAIL PEMAIN + FOTMOB BATCH PHOTOS)
   const rosters = data.rosters || [];
   let lineupHtml = '';
 
@@ -2546,11 +2546,13 @@ function renderModalCompleteData(data, leagueId) {
 
       const renderPlayerRow = (players, borderColor = 'border-emerald-400', teamLabel = '') => {
         if (!players || players.length === 0) return '';
+        const safeTeamAttr = String(teamLabel || '').replace(/"/g, '&quot;');
         return `
           <div class="flex items-center justify-around w-full px-1 z-10 my-1.5 gap-1">
             ${players.map(p => {
               const pId = p.athlete?.id || '';
               const pFullName = p.athlete?.fullName || p.athlete?.displayName || p.athlete?.shortName || 'Pemain';
+              const safeNameAttr = pFullName.replace(/"/g, '&quot;');
               const pMultiLine = formatMultiLineName(pFullName);
               const jersey = p.jersey || '?';
               const badgeHtml = getPlayerBadgeHtml(pId);
@@ -2559,11 +2561,11 @@ function renderModalCompleteData(data, leagueId) {
                 <div ${buildPlayerClickAttr(p, teamLabel)} class="flex flex-col items-center group relative cursor-pointer flex-1 min-w-0 max-w-[74px] sm:max-w-[92px]">
                   <div class="relative shrink-0">
                     <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 ${borderColor} bg-[#1a2130] overflow-hidden flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" class="w-full h-full object-cover object-top scale-110" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
+                      <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" data-fotmob-name="${safeNameAttr}" data-fotmob-team="${safeTeamAttr}" class="w-full h-full object-cover object-top scale-110" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
                     </div>
                     <span class="absolute -top-1 -right-1 bg-[#0b0e14] text-white font-black text-[8px] px-1 rounded-full z-10 border border-white/10">${jersey}</span>${badgeHtml}
                   </div>
-                  <span class="text-[8.5px] sm:text-[10px] font-bold text-white bg-[#0b0e14]/85 px-1.5 py-0.5 rounded w-full text-center mt-1 leading-tight break-words" title="${pFullName}">${pMultiLine}</span>
+                  <span class="text-[8.5px] sm:text-[10px] font-bold text-white bg-[#0b0e14]/85 px-1.5 py-0.5 rounded w-full text-center mt-1 leading-tight break-words" title="${safeNameAttr}">${pMultiLine}</span>
                 </div>
               `;
             }).join('')}
@@ -2579,6 +2581,8 @@ function renderModalCompleteData(data, leagueId) {
           if (!p) return `<div class="flex-1"></div>`;
           const pId = p.athlete?.id || '';
           const pFullName = p.athlete?.fullName || p.athlete?.displayName || 'Pemain';
+          const safeNameAttr = pFullName.replace(/"/g, '&quot;');
+          const safeTeamAttr = String(teamLabel || '').replace(/"/g, '&quot;');
           const pMultiLine = formatMultiLineName(pFullName);
           const jersey = p.jersey || '?';
           const badgeHtml = getPlayerBadgeHtml(pId);
@@ -2587,7 +2591,7 @@ function renderModalCompleteData(data, leagueId) {
             <div ${buildPlayerClickAttr(p, teamLabel)} class="flex items-center gap-2 py-2 px-1 min-w-0 flex-1 cursor-pointer hover:bg-white/[0.04] rounded-lg transition">
               <div class="relative shrink-0">
                 <div class="w-8 h-8 rounded-full bg-[#1a2130] overflow-hidden border border-white/[0.08] flex items-center justify-center">
-                  <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" class="w-full h-full object-cover object-top scale-110" onload="loadMultiTierPlayerPhoto(this, '${pId}', '${pFullName.replace(/'/g, "\\'")}')" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
+                  <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy" data-fotmob-name="${safeNameAttr}" data-fotmob-team="${safeTeamAttr}" class="w-full h-full object-cover object-top scale-110" onerror="handlePlayerImgError(this, '${pFullName.replace(/'/g, "\\'")}')">
                 </div>
                 ${badgeHtml}
               </div>
@@ -2735,7 +2739,13 @@ function renderModalCompleteData(data, leagueId) {
   } else {
     lineupHtml = `<div class="max-w-4xl mx-auto text-center py-12 px-4 text-slate-400 bg-[#121824] rounded-2xl border border-white/[0.07] space-y-2"><i class="fa-solid fa-user-slash text-2xl text-slate-600 block"></i><p class="text-xs font-bold text-slate-200">Susunan Pemain Belum Tersedia</p><p class="text-[10.5px] text-slate-500">Lineup resmi belum dirilis.</p></div>`;
   }
-  document.getElementById('mcontent-lineup').innerHTML = lineupHtml;
+  const lineupContainer = document.getElementById('mcontent-lineup');
+  lineupContainer.innerHTML = lineupHtml;
+
+  // Batch load foto pemain seluruh Starting XI & Cadangan via /api/squad (1 request per tim)
+  if (typeof window.hydrateFotmobImages === 'function') {
+    window.hydrateFotmobImages(lineupContainer);
+  }
 }
 
 // SWITCH TAB DETAIL PERTANDINGAN (CAPSULE + AUTO-SYNC FOR TIPS & ALL TABS)

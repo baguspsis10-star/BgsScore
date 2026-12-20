@@ -1,5 +1,5 @@
 // ==========================================
-// PLAYER DETAIL MODULE (OBSIDIAN STYLE - MODERN STATS & GAMELOG)
+// PLAYER DETAIL MODULE (OBSIDIAN STYLE - MODERN STATS & GAMELOG + FOTMOB PHOTOS)
 // ==========================================
 
 const FAVORITE_PLAYERS_KEY = 'bgs_favorite_players';
@@ -645,10 +645,12 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
 
   const fullName = athlete?.fullName || athlete?.displayName || baseName;
   const safeName = String(fullName).replace(/'/g, "\\'");
+  const safeNameAttr = String(fullName).replace(/"/g, '&quot;');
   const jersey = athlete?.jersey || playerInfo.jersey || '';
   const position = athlete?.position?.displayName || athlete?.position?.name || playerInfo.position || '-';
   const clubName = athlete?.team?.displayName || playerInfo.teamName || '';
   const safeClubName = String(clubName).replace(/'/g, "\\'");
+  const safeClubAttr = String(clubName).replace(/"/g, '&quot;');
   const clubId = athlete?.team?.id || '';
   const clubLogo = athlete?.team?.logos?.[0]?.href || '';
   const activeLeagueId = (typeof currentOpenModal !== 'undefined' && currentOpenModal?.leagueId) ? currentOpenModal.leagueId : 'all';
@@ -709,10 +711,10 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
         <div class="relative shrink-0">
           <div class="w-16 h-16 rounded-full bg-[#1a2130] border-2 border-emerald-400/50 overflow-hidden flex items-center justify-center">
             <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy"
+              data-fotmob-name="${safeNameAttr}" data-fotmob-team="${safeClubAttr}"
               class="w-full h-full object-cover object-top scale-110"
-              onload="loadMultiTierPlayerPhoto(this, '${pId}', '${safeName}')"
               onerror="handlePlayerImgError(this, '${safeName}')"
-              alt="${fullName}">
+              alt="${safeNameAttr}">
           </div>
           ${jersey ? `<span class="absolute -bottom-1 -right-1 bg-[#0b0e14] text-white font-black text-[10px] px-1.5 py-0.5 rounded-full border border-white/15">#${jersey}</span>` : ''}
         </div>
@@ -799,4 +801,8 @@ async function openPlayerDetail(playerInfo = {}, event = null) {
       ${gamelogPaneHtml}
     </div>
   `;
+
+  if (typeof window.hydrateFotmobImages === 'function') {
+    window.hydrateFotmobImages(body);
+  }
 }

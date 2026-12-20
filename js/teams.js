@@ -1,5 +1,5 @@
 // ==========================================
-// TEAMS & CLUB DETAILS MODULE (FOTMOB OBSIDIAN STYLE)
+// TEAMS & CLUB DETAILS MODULE (FOTMOB OBSIDIAN STYLE + FOTMOB BATCH PHOTOS)
 // ==========================================
 
 // Check if Team is Favorited
@@ -484,6 +484,7 @@ function renderExactScreenshotSquadUI(coach, players, container) {
   ];
 
   const safeTeamName = String(currentOpenTeam?.teamName || '').replace(/'/g, "\\'");
+  const safeTeamAttr = String(currentOpenTeam?.teamName || '').replace(/"/g, '&quot;');
 
   posCategories.forEach(cat => {
     const catPlayers = players.filter(p => p.category === cat.name);
@@ -494,6 +495,7 @@ function renderExactScreenshotSquadUI(coach, players, container) {
 
     const rowsHtml = catPlayers.map(p => {
       const safeName = String(p.name || '').replace(/'/g, "\\'");
+      const safeNameAttr = String(p.name || '').replace(/"/g, '&quot;');
       const safeCountry = String(p.country || '').replace(/'/g, "\\'");
       return `
         <div onclick="openPlayerDetail({ id: '${p.id}', name: '${safeName}', jersey: '${p.jersey}', position: '${cat.label}', country: '${safeCountry}', age: '${p.age}', teamName: '${safeTeamName}' }, event)"
@@ -501,11 +503,11 @@ function renderExactScreenshotSquadUI(coach, players, container) {
           <div class="flex items-center gap-3 min-w-0 flex-1">
             <div class="relative shrink-0">
               <div class="w-10 h-10 rounded-full bg-[#1a2130] border border-white/[0.08] overflow-hidden flex items-center justify-center">
-                <img src="${PLAIN_PERSON_HEADSHOT}" loading="lazy"
+                <img src="${PLAIN_PERSON_HEADSHOT}" referrerpolicy="no-referrer" loading="lazy"
+                  data-fotmob-name="${safeNameAttr}" data-fotmob-team="${safeTeamAttr}"
                   class="w-full h-full object-cover object-top scale-110"
-                  onload="loadMultiTierPlayerPhoto(this, '${p.id}', '${safeName}')"
                   onerror="handlePlayerImgError(this, '${safeName}')"
-                  alt="${p.name}">
+                  alt="${safeNameAttr}">
               </div>
               ${p.isInjured ? '<span class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white text-rose-600 text-[9px] font-black flex items-center justify-center border border-[#131822]" title="Cedera"><i class="fa-solid fa-plus"></i></span>' : ''}
             </div>
@@ -533,6 +535,11 @@ function renderExactScreenshotSquadUI(coach, players, container) {
     `;
     container.appendChild(posBlock);
   });
+
+  // Batch load foto pemain seluruh skuad via /api/squad (1 request per tim)
+  if (typeof window.hydrateFotmobImages === 'function') {
+    window.hydrateFotmobImages(container);
+  }
 }
 
 // Load Standings View Highlighted for Team
