@@ -3,6 +3,18 @@
 let globalModalZIndex = 50;
 let modalCountdownTimer = null;
 
+function ensureModalErrorBox() {
+  const container = document.getElementById('modal-data-container');
+  let errBox = document.getElementById('modal-error-state');
+  if (!errBox && container && container.parentElement) {
+    errBox = document.createElement('div');
+    errBox.id = 'modal-error-state';
+    errBox.className = 'hidden px-3 py-4';
+    container.parentElement.appendChild(errBox);
+  }
+  return errBox;
+}
+
 // State analitik laga aktif (dipakai bersama oleh tab H2H, Odds, Stats, dan Summary)
 let currentMatchAnalyticsState = {
   eventId: null,
@@ -1718,6 +1730,7 @@ async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) 
   const modal = document.getElementById('detail-modal');
   const loading = document.getElementById('modal-loading');
   const container = document.getElementById('modal-data-container');
+  const errBox = ensureModalErrorBox();
   const flag = typeof getLeagueFlag === 'function' ? getLeagueFlag(leagueId) : '⚽';
 
   if (!isSilent) {
@@ -1731,6 +1744,7 @@ async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) 
   if (!isSilent) {
     loading.classList.remove('hidden');
     container.classList.add('hidden');
+    if (errBox) errBox.classList.add('hidden');
     switchModalTab('summary');
   }
 
@@ -1826,24 +1840,29 @@ async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) 
     }
 
     loading.classList.add('hidden');
+    if (errBox) errBox.classList.add('hidden');
     container.classList.remove('hidden');
   } catch (err) {
     console.error("Detail Fetch Error:", err);
     if (!isSilent) {
-      document.getElementById('modal-data-container').innerHTML = `
-        <div class="bg-[#131822] border border-white/[0.07] rounded-2xl text-center py-12 px-4 text-slate-400 space-y-2">
-          <i class="fa-solid fa-circle-exclamation text-2xl text-amber-400"></i>
-          <p class="text-xs">Rincian pertandingan belum tersedia di ${
-            isLiga1LeagueId(leagueId)
-              ? 'API Liga 1'
-              : isLiga2LeagueId(leagueId)
-              ? 'API Liga 2'
-              : 'server ESPN'
-          }.</p>
-        </div>
-      `;
+      const targetErr = ensureModalErrorBox();
+      if (targetErr) {
+        targetErr.innerHTML = `
+          <div class="bg-[#131822] border border-white/[0.07] rounded-2xl text-center py-12 px-4 text-slate-400 space-y-2">
+            <i class="fa-solid fa-circle-exclamation text-2xl text-amber-400"></i>
+            <p class="text-xs">Rincian pertandingan belum tersedia di ${
+              isLiga1LeagueId(leagueId)
+                ? 'API Liga 1'
+                : isLiga2LeagueId(leagueId)
+                ? 'API Liga 2'
+                : 'server ESPN'
+            }.</p>
+          </div>
+        `;
+        targetErr.classList.remove('hidden');
+      }
       loading.classList.add('hidden');
-      container.classList.remove('hidden');
+      container.classList.add('hidden');
     }
   }
 }
@@ -2851,5 +2870,6 @@ function closeModal() {
   currentModalMatchSnapshot = null;
   currentPosterMatchData = null;
   document.getElementById('detail-modal').classList.add('hidden');
+  document.getElementById('modal-error-state')?.classList.add('hidden');
   checkResetZIndex();
 }
