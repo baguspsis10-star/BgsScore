@@ -1857,6 +1857,7 @@ async function openMatchDetail(leagueId, eventId, leagueName, isSilent = false) 
                 ? 'API Liga 2'
                 : 'server ESPN'
             }.</p>
+            <p class="text-[10px] text-rose-400 font-mono break-all mt-2">${err?.message || err}</p>
           </div>
         `;
         targetErr.classList.remove('hidden');
