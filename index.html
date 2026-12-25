@@ -88,8 +88,8 @@
           <i class="fa-solid fa-clock-rotate-left text-[11px]"></i>
         </button>
 
-        <button onclick="openSettingsModal()" class="w-8 h-8 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] rounded-xl text-slate-300 hover:text-white transition flex items-center justify-center text-xs active:scale-95" title="Pengaturan">
-          <i class="fa-solid fa-gear text-[11px]"></i>
+        <button onclick="openSettingsModal()" class="w-8 h-8 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] rounded-xl text-slate-300 hover:text-white transition flex items-center justify-center text-xs active:scale-95" title="Pengaturan Notifikasi">
+          <i class="fa-regular fa-bell text-[11px]"></i>
         </button>
 
         <button onclick="manualRefreshData()" class="w-8 h-8 bg-white/[0.06] hover:bg-emerald-500/20 border border-white/[0.09] hover:border-emerald-500/40 text-emerald-400 rounded-xl transition flex items-center justify-center text-xs active:scale-95" title="Segarkan Data">
@@ -425,181 +425,77 @@
 
   <!-- MODAL: SETTINGS -->
   <div id="settings-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 hidden">
-    <div class="bg-[#0b0e14] border border-white/[0.12] w-full max-w-sm md:max-w-md rounded-3xl overflow-hidden flex flex-col max-h-[88vh]">
-
-      <!-- Header -->
-      <div class="flex items-center justify-between border-b border-white/[0.07] px-4 py-3.5 bg-[#131822] shrink-0">
+    <div class="bg-[#0b0e14] border border-white/[0.12] w-full max-w-sm md:max-w-md rounded-3xl overflow-hidden space-y-3 p-4">
+      
+      <div class="flex items-center justify-between border-b border-white/[0.07] pb-3">
         <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
-          <i class="fa-solid fa-gear"></i> Pengaturan
+          <i class="fa-solid fa-bell"></i> Pengaturan Notifikasi & Suara
         </h3>
         <button onclick="closeSettingsModal()" class="w-8 h-8 rounded-full bg-white/[0.06] text-slate-300 hover:text-white flex items-center justify-center text-xs">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
-      <!-- Tabs -->
-      <div class="flex bg-[#0e121b] border-b border-white/[0.07] shrink-0">
-        <button id="stab-general" onclick="switchSettingsTab('general')" class="flex-1 py-2 text-xs font-bold text-emerald-400 border-b-2 border-emerald-400 transition">Umum</button>
-        <button id="stab-notif" onclick="switchSettingsTab('notif')" class="flex-1 py-2 text-xs font-semibold text-slate-400 hover:text-white border-b-2 border-transparent transition">Notifikasi & Suara</button>
+      <div class="bg-[#131822] p-3 rounded-2xl border border-white/[0.07] flex items-center justify-between text-xs">
+        <div>
+          <div class="font-bold text-white">Izin Push Notification</div>
+          <div id="notif-permission-status" class="text-[10px] text-slate-400 mt-0.5">Memeriksa izin...</div>
+        </div>
+        <button id="btn-request-notif" onclick="requestNotificationPermission()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-bold transition">Aktifkan</button>
       </div>
 
-      <!-- Toast -->
-      <div id="settings-toast" class="hidden mx-4 mt-3 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold text-center"></div>
+      <div class="space-y-2 text-xs max-h-[50vh] overflow-y-auto pr-1">
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="font-bold text-white">Master Suara & Push Notif</span>
+          <input type="checkbox" id="snd-master" onchange="updateSoundSetting('master', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
+        
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Notifikasi Gol (Goal)</span>
+          <input type="checkbox" id="snd-goal" onchange="updateSoundSetting('goal', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
 
-      <!-- Body -->
-      <div class="p-4 overflow-y-auto space-y-4 text-xs">
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Notifikasi Lineup Dirilis</span>
+          <input type="checkbox" id="snd-lineup" onchange="updateSoundSetting('lineup', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
 
-        <!-- TAB: UMUM -->
-        <div id="scontent-general" class="space-y-4">
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Pluit Kick-off Babak 1</span>
+          <input type="checkbox" id="snd-kickoff1" onchange="updateSoundSetting('kickoff1', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
 
-          <!-- Tampilan & Performa -->
-          <div class="space-y-2">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">Tampilan & Performa</div>
-            <label class="flex items-center justify-between bg-[#131822] p-3 rounded-xl border border-white/[0.07] cursor-pointer">
-              <div>
-                <div class="font-semibold text-white">Mode Hemat Kuota</div>
-                <div class="text-[10px] text-slate-400 mt-0.5">Gunakan placeholder untuk logo & foto</div>
-              </div>
-              <input type="checkbox" id="set-datasaver" onchange="toggleDataSaver()" class="accent-emerald-500 w-4 h-4 rounded">
-            </label>
-            <div class="flex items-center justify-between bg-[#131822] p-3 rounded-xl border border-white/[0.07]">
-              <span class="font-semibold text-white">Tema Tampilan</span>
-              <select id="set-theme" onchange="updateAppSetting('theme', this.value)" class="bg-[#0b0e14] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[11px] text-white outline-none">
-                <option value="obsidian">Obsidian Gelap</option>
-                <option value="oled">OLED Hitam Pekat</option>
-              </select>
-            </div>
-          </div>
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Pluit Babak Pertama (HT)</span>
+          <input type="checkbox" id="snd-halftime" onchange="updateSoundSetting('halftime', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
 
-          <!-- Waktu & Format -->
-          <div class="space-y-2">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">Waktu & Format</div>
-            <div class="flex items-center justify-between bg-[#131822] p-3 rounded-xl border border-white/[0.07]">
-              <span class="font-semibold text-white">Zona Waktu</span>
-              <select id="set-timezone" onchange="updateAppSetting('timezone', this.value)" class="bg-[#0b0e14] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[11px] text-white outline-none">
-                <option value="auto">Otomatis HP</option>
-                <option value="Asia/Jakarta">WIB (Jakarta)</option>
-                <option value="Asia/Makassar">WITA (Makassar)</option>
-                <option value="Asia/Jayapura">WIT (Jayapura)</option>
-              </select>
-            </div>
-            <div class="flex items-center justify-between bg-[#131822] p-3 rounded-xl border border-white/[0.07]">
-              <span class="font-semibold text-white">Format Odds (Tips)</span>
-              <select id="set-odds-format" onchange="updateAppSetting('oddsFormat', this.value)" class="bg-[#0b0e14] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[11px] text-white outline-none">
-                <option value="decimal">Desimal (1.85)</option>
-                <option value="fractional">Pecahan (17/20)</option>
-                <option value="american">Amerika (-118)</option>
-              </select>
-            </div>
-          </div>
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Pluit Kick-off Babak 2</span>
+          <input type="checkbox" id="snd-kickoff2" onchange="updateSoundSetting('kickoff2', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
 
-          <!-- Pembaruan & Preferensi -->
-          <div class="space-y-2">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">Pembaruan & Preferensi</div>
-            <div class="flex items-center justify-between bg-[#131822] p-3 rounded-xl border border-white/[0.07]">
-              <span class="font-semibold text-white">Auto-Refresh Live</span>
-              <select id="set-refresh-interval" onchange="updateAppSetting('autoRefreshMs', this.value)" class="bg-[#0b0e14] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[11px] text-white outline-none">
-                <option value="10000">10 Detik</option>
-                <option value="30000">30 Detik</option>
-                <option value="60000">1 Menit</option>
-                <option value="0">Manual Saja</option>
-              </select>
-            </div>
-            <div class="flex items-center justify-between bg-[#131822] p-3 rounded-xl border border-white/[0.07]">
-              <span class="font-semibold text-white">Tab Awal</span>
-              <select id="set-default-nav" onchange="updateAppSetting('defaultNav', this.value)" class="bg-[#0b0e14] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[11px] text-white outline-none">
-                <option value="live">Live</option>
-                <option value="all">Semua</option>
-                <option value="fav">Favorit</option>
-                <option value="league">Klasemen</option>
-                <option value="news">Berita</option>
-              </select>
-            </div>
-            <div class="flex items-center justify-between bg-[#131822] p-3 rounded-xl border border-white/[0.07] gap-2">
-              <span class="font-semibold text-white shrink-0">Liga Default</span>
-              <select id="set-default-league" onchange="updateAppSetting('defaultLeague', this.value)" class="bg-[#0b0e14] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[11px] text-white outline-none max-w-[175px]"></select>
-            </div>
-          </div>
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Pluit Laga Selesai (FT)</span>
+          <input type="checkbox" id="snd-fulltime" onchange="updateSoundSetting('fulltime', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
 
-          <!-- Data & Cache -->
-          <div class="space-y-2">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">Data & Cache</div>
-            <button onclick="clearPhotoCacheAction()" class="w-full flex items-center justify-between bg-[#131822] hover:bg-[#1a2130] p-3 rounded-xl border border-white/[0.07] transition text-left">
-              <span class="font-semibold text-slate-200">Bersihkan Cache Foto Pemain</span>
-              <i class="fa-solid fa-broom text-amber-400"></i>
-            </button>
-            <button onclick="resetLockedTipsAction()" class="w-full flex items-center justify-between bg-[#131822] hover:bg-[#1a2130] p-3 rounded-xl border border-white/[0.07] transition text-left">
-              <span class="font-semibold text-slate-200">Reset Riwayat Tips Terkunci</span>
-              <i class="fa-solid fa-rotate-left text-sky-400"></i>
-            </button>
-            <button onclick="resetFavoriteTeamsAction()" class="w-full flex items-center justify-between bg-[#131822] hover:bg-rose-500/10 p-3 rounded-xl border border-white/[0.07] hover:border-rose-500/30 transition text-left">
-              <span class="font-semibold text-rose-300">Reset Tim Favorit</span>
-              <i class="fa-solid fa-trash text-rose-400"></i>
-            </button>
-          </div>
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Suara Tendangan Sudut (Corner)</span>
+          <input type="checkbox" id="snd-corner" onchange="updateSoundSetting('corner', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
 
-          <!-- Tentang Aplikasi -->
-          <div class="bg-[#131822] p-3.5 rounded-2xl border border-white/[0.07] space-y-1 text-center">
-            <div class="text-xs font-extrabold text-white">BGS ScoreHub <span class="text-emerald-400">v2.0</span></div>
-            <p class="text-[10px] text-slate-400 leading-relaxed">
-              Portal skor langsung, klasemen & analisis statistik sepak bola. Angka odds & tips bersifat estimasi statistik, bukan ajakan taruhan.
-            </p>
-          </div>
-        </div>
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Suara Kartu Kuning</span>
+          <input type="checkbox" id="snd-yellow" onchange="updateSoundSetting('yellow', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
 
-        <!-- TAB: NOTIFIKASI & SUARA -->
-        <div id="scontent-notif" class="space-y-2 hidden">
-          <div class="bg-[#131822] p-3 rounded-2xl border border-white/[0.07] flex items-center justify-between text-xs mb-2">
-            <div>
-              <div class="font-bold text-white">Izin Push Notification</div>
-              <div id="notif-permission-status" class="text-[10px] text-slate-400 mt-0.5">Memeriksa izin...</div>
-            </div>
-            <button id="btn-request-notif" onclick="requestNotificationPermission()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-bold transition">Aktifkan</button>
-          </div>
-
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="font-bold text-white">Master Suara & Push Notif</span>
-            <input type="checkbox" id="snd-master" onchange="updateSoundSetting('master', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Notifikasi Gol (Goal)</span>
-            <input type="checkbox" id="snd-goal" onchange="updateSoundSetting('goal', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Notifikasi Lineup Dirilis</span>
-            <input type="checkbox" id="snd-lineup" onchange="updateSoundSetting('lineup', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Pluit Kick-off Babak 1</span>
-            <input type="checkbox" id="snd-kickoff1" onchange="updateSoundSetting('kickoff1', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Pluit Babak Pertama (HT)</span>
-            <input type="checkbox" id="snd-halftime" onchange="updateSoundSetting('halftime', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Pluit Kick-off Babak 2</span>
-            <input type="checkbox" id="snd-kickoff2" onchange="updateSoundSetting('kickoff2', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Pluit Laga Selesai (FT)</span>
-            <input type="checkbox" id="snd-fulltime" onchange="updateSoundSetting('fulltime', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Suara Tendangan Sudut (Corner)</span>
-            <input type="checkbox" id="snd-corner" onchange="updateSoundSetting('corner', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Suara Kartu Kuning</span>
-            <input type="checkbox" id="snd-yellow" onchange="updateSoundSetting('yellow', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-          <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
-            <span class="text-slate-300">Suara Kartu Merah</span>
-            <input type="checkbox" id="snd-red" onchange="updateSoundSetting('red', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
-          </label>
-        </div>
-
+        <label class="flex items-center justify-between bg-[#131822] p-2.5 rounded-xl border border-white/[0.07] cursor-pointer hover:border-white/[0.14] transition">
+          <span class="text-slate-300">Suara Kartu Merah</span>
+          <input type="checkbox" id="snd-red" onchange="updateSoundSetting('red', this.checked)" class="accent-emerald-500 w-4 h-4 rounded">
+        </label>
       </div>
+
     </div>
   </div>
 
