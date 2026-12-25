@@ -22,7 +22,7 @@ function generateUnlicensedLeagueBadge(leagueId, leagueName = '', country = '') 
     'rus.1': { p: '#b91c1c', s: '#1d4ed8', text: 'RPL' },
     'sco.1': { p: '#1e3a8a', s: '#ffffff', text: 'SPFL' },
     'idn.1': { p: '#991b1b', s: '#ffffff', text: 'L1' },
-    'idn.2': { p: '#0f766e', s: '#fbbf24', text: 'L2' },
+     'idn.2': { p: '#0f766e', s: '#fbbf24', text: 'L2' },
     'ksa.1': { p: '#047857', s: '#f59e0b', text: 'SPL' },
     'jpn.1': { p: '#be123c', s: '#ffffff', text: 'J1' },
     'chn.1': { p: '#b91c1c', s: '#f59e0b', text: 'CSL' },
@@ -70,8 +70,6 @@ function toggleDataSaver() {
   dataSaverMode = !dataSaverMode;
   localStorage.setItem('bgs_data_saver', JSON.stringify(dataSaverMode));
   updateDataSaverUI();
-  const dsToggle = document.getElementById('set-datasaver');
-  if (dsToggle) dsToggle.checked = !!dataSaverMode;
   loadData(true);
 }
 
@@ -194,76 +192,24 @@ function getFormattedDate(d) {
   return `${year}${month}${day}`;
 }
 
-// Terapkan Tema Obsidian / OLED
-function applyAppTheme() {
-  const isOled = (typeof appSettings !== 'undefined' && appSettings.theme === 'oled');
-  document.body.classList.toggle('theme-oled', isOled);
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isOled ? '#000000' : '#0b0e14');
-}
-
-// Ambil Zona Waktu Aktif sesuai Pengaturan
-function getActiveTimezone() {
-  if (typeof appSettings !== 'undefined' && appSettings.timezone && appSettings.timezone !== 'auto') {
-    return appSettings.timezone;
-  }
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-
-// Label Singkat Zona Waktu
-function getTimezoneShortLabel(tz) {
-  if (tz === 'Asia/Jakarta') return 'WIB';
-  if (tz === 'Asia/Makassar') return 'WITA';
-  if (tz === 'Asia/Jayapura') return 'WIT';
-  return tz;
-}
-
-// Display System / Selected Timezone Info
+// Display System Timezone Info
 function displayTimezoneInfo() {
-  const tz = getActiveTimezone();
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const el = document.getElementById('user-timezone-info');
-  if (el) el.innerText = `Zona Waktu: ${getTimezoneShortLabel(tz)}`;
+  if (el) el.innerText = `Zona HP: ${tz}`;
 }
 
 // Format ISO Date String to Local Human Readable Format
 function formatLocalDate(isoDateStr) {
   const date = new Date(isoDateStr);
   const userLang = navigator.language || 'id-ID';
-  const tz = getActiveTimezone();
   
-  const dayName = date.toLocaleDateString(userLang, { weekday: 'short', timeZone: tz });
-  const dayNum = date.toLocaleDateString(userLang, { day: 'numeric', timeZone: tz });
-  const monthName = date.toLocaleDateString(userLang, { month: 'short', timeZone: tz });
-  const timeStr = date.toLocaleTimeString(userLang, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz });
+  const dayName = date.toLocaleDateString(userLang, { weekday: 'short' });
+  const dayNum = date.getDate();
+  const monthName = date.toLocaleDateString(userLang, { month: 'short' });
+  const timeStr = date.toLocaleTimeString(userLang, { hour: '2-digit', minute: '2-digit', hour12: false });
 
   return `${dayName}, ${dayNum} ${monthName} • ${timeStr}`;
-}
-
-// Konversi Odds Desimal ke format pilihan user (decimal / fractional / american)
-function formatOddsValue(decimalOdds) {
-  const d = parseFloat(decimalOdds);
-  if (isNaN(d) || d <= 1) return String(decimalOdds || '-');
-  const fmt = (typeof appSettings !== 'undefined' && appSettings.oddsFormat) || 'decimal';
-
-  if (fmt === 'american') {
-    if (d >= 2.0) return `+${Math.round((d - 1) * 100)}`;
-    return `${Math.round(-100 / (d - 1))}`;
-  }
-  if (fmt === 'fractional') {
-    const val = d - 1;
-    let bestNum = Math.round(val), bestDen = 1, minErr = Math.abs(val - bestNum);
-    for (let den = 2; den <= 20; den++) {
-      const num = Math.round(val * den);
-      const err = Math.abs(val - num / den);
-      if (err < minErr) {
-        minErr = err;
-        bestNum = num;
-        bestDen = den;
-      }
-    }
-    return `${bestNum}/${bestDen}`;
-  }
-  return d.toFixed(2);
 }
 
 // Render Date Selector Navigation Strip
@@ -308,127 +254,4 @@ function renderDateStrip() {
     };
     container.appendChild(btn);
   }
-}
-
-// ============================================================
-// SETTINGS MODAL CONTROLLERS
-// ============================================================
-function switchSettingsTab(tabName) {
-  const tabs = ['general', 'notif'];
-  tabs.forEach(t => {
-    const btn = document.getElementById(`stab-${t}`);
-    const content = document.getElementById(`scontent-${t}`);
-    if (!btn || !content) return;
-    if (t === tabName) {
-      btn.className = 'flex-1 py-2 text-xs font-bold text-emerald-400 border-b-2 border-emerald-400 transition';
-      content.classList.remove('hidden');
-    } else {
-      btn.className = 'flex-1 py-2 text-xs font-semibold text-slate-400 hover:text-white border-b-2 border-transparent transition';
-      content.classList.add('hidden');
-    }
-  });
-}
-
-function populateDefaultLeagueSelect() {
-  const sel = document.getElementById('set-default-league');
-  if (!sel || typeof LEAGUES === 'undefined') return;
-  const popularIds = ['eng.1', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'idn.1', 'idn.2', 'uefa.champions', 'uefa.europa'];
-  const options = [{ id: 'all', label: 'Semua Liga' }];
-  popularIds.forEach(id => {
-    const l = LEAGUES.find(item => item.id === id);
-    if (l) options.push({ id: l.id, label: `${l.flag ? l.flag + ' ' : ''}${l.name}` });
-  });
-  sel.innerHTML = options.map(o => `<option value="${o.id}">${o.label}</option>`).join('');
-  sel.value = (typeof appSettings !== 'undefined' && appSettings.defaultLeague) || 'all';
-}
-
-function syncSettingsModalUI() {
-  const dsToggle = document.getElementById('set-datasaver');
-  if (dsToggle) dsToggle.checked = !!dataSaverMode;
-
-  const themeSel = document.getElementById('set-theme');
-  if (themeSel) themeSel.value = appSettings.theme || 'obsidian';
-
-  const tzSel = document.getElementById('set-timezone');
-  if (tzSel) tzSel.value = appSettings.timezone || 'auto';
-
-  const oddsSel = document.getElementById('set-odds-format');
-  if (oddsSel) oddsSel.value = appSettings.oddsFormat || 'decimal';
-
-  const refSel = document.getElementById('set-refresh-interval');
-  if (refSel) refSel.value = String(appSettings.autoRefreshMs ?? 10000);
-
-  const navSel = document.getElementById('set-default-nav');
-  if (navSel) navSel.value = appSettings.defaultNav || 'live';
-
-  populateDefaultLeagueSelect();
-
-  if (typeof soundSettings !== 'undefined') {
-    Object.keys(soundSettings).forEach(k => {
-      const el = document.getElementById(`snd-${k}`);
-      if (el) el.checked = !!soundSettings[k];
-    });
-  }
-}
-
-function openSettingsModal() {
-  const modal = document.getElementById('settings-modal');
-  if (!modal) return;
-  syncSettingsModalUI();
-  switchSettingsTab('general');
-  modal.classList.remove('hidden');
-}
-
-function closeSettingsModal() {
-  const modal = document.getElementById('settings-modal');
-  if (modal) modal.classList.add('hidden');
-}
-
-function updateAppSetting(key, value) {
-  appSettings[key] = key === 'autoRefreshMs' ? Number(value) : value;
-  localStorage.setItem('bgs_app_settings', JSON.stringify(appSettings));
-
-  if (key === 'theme') applyAppTheme();
-  if (key === 'timezone') {
-    displayTimezoneInfo();
-    loadData(true);
-  }
-  if (key === 'autoRefreshMs' && typeof startAutoRefreshLoop === 'function') {
-    startAutoRefreshLoop();
-  }
-  if (key === 'oddsFormat' && typeof window.loadMatchTipsTab === 'function' && currentOpenModal) {
-    const tipsEl = document.getElementById('mcontent-tips');
-    if (tipsEl && !tipsEl.classList.contains('hidden')) window.loadMatchTipsTab();
-  }
-}
-
-function showSettingsToast(msg) {
-  const el = document.getElementById('settings-toast');
-  if (!el) return;
-  el.innerText = msg;
-  el.classList.remove('hidden');
-  clearTimeout(window._settingsToastTimer);
-  window._settingsToastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
-}
-
-function clearPhotoCacheAction() {
-  if (typeof window.clearFotmobPhotoCache === 'function') {
-    window.clearFotmobPhotoCache();
-  } else {
-    localStorage.removeItem('bgs_fotmob_photo_cache_v1');
-  }
-  playerPhotoCache = {};
-  showSettingsToast('Cache foto pemain berhasil dibersihkan.');
-}
-
-function resetLockedTipsAction() {
-  localStorage.removeItem('bgs_locked_tips_v3');
-  showSettingsToast('Riwayat tips terkunci berhasil direset.');
-}
-
-function resetFavoriteTeamsAction() {
-  favoriteTeams = [];
-  localStorage.setItem('bgs_favorite_teams', JSON.stringify([]));
-  loadData(true);
-  showSettingsToast('Daftar tim favorit berhasil direset.');
 }
