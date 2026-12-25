@@ -428,25 +428,3 @@ nav.fixed {
   background: rgba(16, 185, 129, 0.12);
   font-weight: 800;
 }
-
-/* ============================================================
-   TEMA OLED HITAM PEKAT (HEMAT BATERAI)
-   ============================================================ */
-body.theme-oled {
-  --bg-base: #000000;
-  --bg-surface: #0a0a0a;
-  --bg-elevated: #141414;
-  --bg-recessed: #050505;
-  --border-subtle: rgba(255, 255, 255, 0.09);
-  --border-hover: rgba(255, 255, 255, 0.18);
-  background-image: none !important;
-  background-color: #000000 !important;
-}
-
-body.theme-oled header {
-  background-color: rgba(0, 0, 0, 0.92) !important;
-}
-
-body.theme-oled nav.fixed {
-  background-color: rgba(10, 10, 10, 0.95) !important;
-}
