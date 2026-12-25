@@ -1,5 +1,7 @@
 // APP INITIALIZATION & CORE CONTROLLER MODULE
 
+let autoRefreshTimer = null;
+
 // Manual refresh button: request a fresh official Liga 1 snapshot before
 // re-rendering the active view. Other leagues continue through their normal
 // loading path.
@@ -12,6 +14,33 @@ async function manualRefreshData() {
     console.warn('Refresh manual Liga 1 gagal, memakai cache/API biasa:', err);
   }
   await loadData(false);
+}
+
+// Dynamic Auto Refresh Loop (reads interval from appSettings)
+function startAutoRefreshLoop() {
+  if (autoRefreshTimer) {
+    clearInterval(autoRefreshTimer);
+    autoRefreshTimer = null;
+  }
+
+  const intervalMs = (typeof appSettings !== 'undefined' && appSettings.autoRefreshMs !== undefined)
+    ? Number(appSettings.autoRefreshMs)
+    : 10000;
+
+  if (intervalMs <= 0) return; // Mode Manual
+
+  autoRefreshTimer = setInterval(() => {
+    if (
+      activeNav === 'live' ||
+      activeNav === 'fav' ||
+      (
+        activeNav === 'all' &&
+        selectedDateFilter === getFormattedDate(new Date())
+      )
+    ) {
+      loadData(true);
+    }
+  }, intervalMs);
 }
 
 // Main Data Loading Handler
@@ -532,25 +561,21 @@ function updateActiveLeagueBadge() {
 
 // Initialize App & Auto Refresh Loop
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof applyAppTheme === 'function') applyAppTheme();
   displayTimezoneInfo();
   renderDateStrip();
+
+  if (typeof appSettings !== 'undefined' && appSettings.defaultLeague) {
+    selectedLeague = appSettings.defaultLeague;
+  }
+
   if (typeof injectPredictionUI === 'function') {
     injectPredictionUI();
   }
-  bottomNavSwitch('live');
 
-  setInterval(() => {
-    if (
-      activeNav === 'live' ||
-      activeNav === 'fav' ||
-      (
-        activeNav === 'all' &&
-        selectedDateFilter === getFormattedDate(new Date())
-      )
-    ) {
-      loadData(true);
-    }
-  }, 10000);
+  const startTab = (typeof appSettings !== 'undefined' && appSettings.defaultNav) || 'live';
+  bottomNavSwitch(startTab);
+  startAutoRefreshLoop();
 });
 
 // Service Worker Engine Registration
