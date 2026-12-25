@@ -244,6 +244,15 @@ let currentOpenModal = null;
 let currentOpenTeam = null;
 
 // User Preferences (LocalStorage)
+let appSettings = Object.assign({
+  theme: 'obsidian',       // 'obsidian' | 'oled'
+  timezone: 'auto',        // 'auto' | 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura'
+  oddsFormat: 'decimal',   // 'decimal' | 'fractional' | 'american'
+  autoRefreshMs: 10000,    // 10000 | 30000 | 60000 | 0 (manual)
+  defaultNav: 'live',      // 'live' | 'all' | 'fav' | 'league' | 'news'
+  defaultLeague: 'all'     // 'all' atau ID liga (mis. 'eng.1', 'idn.1')
+}, JSON.parse(localStorage.getItem('bgs_app_settings') || '{}'));
+
 let dataSaverMode = JSON.parse(localStorage.getItem('bgs_data_saver') || 'false');
 let favoriteMatches = JSON.parse(localStorage.getItem('bgs_favorites') || '[]');
 let favoriteTeams = JSON.parse(localStorage.getItem('bgs_favorite_teams') || '[]');
@@ -304,3 +313,6 @@ async function savePhotoToCache(key, data) {
     store.put(data, key);
   } catch (e) {}
 }
+```[span_1](start_span)[span_1](end_span)
+
+Bilang **"lanjut"** kalau sudah di-copy, nanti langsung saya kirim **`js/utils.js`**.

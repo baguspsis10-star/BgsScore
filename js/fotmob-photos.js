@@ -41,6 +41,13 @@
     }
   }
 
+  function clearFotmobPhotoCache() {
+    memoryCache = {};
+    try {
+      localStorage.removeItem(CACHE_KEY);
+    } catch (_) {}
+  }
+
   function getCachedPhoto(name, team = '') {
     if (!name) return undefined;
     const now = Date.now();
@@ -242,6 +249,15 @@
     const imgs = Array.from(rootEl.querySelectorAll('img[data-fotmob-name]'));
     if (imgs.length === 0) return;
 
+    // Hormati Mode Hemat Data
+    if (typeof dataSaverMode !== 'undefined' && dataSaverMode) {
+      imgs.forEach((img) => {
+        const fallback = window.PLAIN_PERSON_HEADSHOT || '';
+        if (fallback) img.src = fallback;
+      });
+      return;
+    }
+
     const byTeam = new Map();
     imgs.forEach((img) => {
       const name = (img.dataset.fotmobName || '').trim();
@@ -276,4 +292,5 @@
   window.fetchFotmobSquadPhotos = fetchFotmobSquadPhotos;
   window.hydrateFotmobImages = hydrateFotmobImages;
   window.applyFotmobPhotoToImg = applyPhotoToImg;
+  window.clearFotmobPhotoCache = clearFotmobPhotoCache;
 })();
